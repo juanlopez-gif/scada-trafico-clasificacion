@@ -94,3 +94,25 @@ Cuánto se movió cada articulación según su sensor (max − min, en grados): 
 
 Bajo una fuerza ligera, los servos se desvían menos de 2° según sus sensores. Si a mano el segmento se mueve claramente más
 que eso, el juego está fuera del servo (tornillos de la carcasa o acoplamiento) → revisar con el brazo apagado.
+
+## Después de apretar tornillos (2026-11-22)
+
+- Al cortar los 12 V la Pi se reinicia: el reloj volvió a 2024 y se puso en hora otra vez. El brazo quedó plegado
+  (`[0.17, -4.48, 18.1, -118.38, 26.36, -6.24]`) y se llevó a la vertical a velocidad 15 → `[0.17, -0.52, 0.17, -5.8, 2.1, -1.23]`.
+- Holgura pasiva (20 s, 72 muestras), cuánto se movió cada articulación (max − min, en grados): J1 0.69, J2 1.48, J3 0.88,
+  **J4 5.70**, J5 2.02, J6 0.00. J4 se quedó donde lo dejó el empuje (de -5.8 pasó a ±3) y no volvió al objetivo.
+
+### Parámetros internos de los servos (`get_servo_data`, solo lectura)
+
+| Dirección | J1 | J2 | J3 | J4 | J5 | J6 |
+|---|---|---|---|---|---|---|
+| 21 | 32 | 32 | 32 | **8** | 8 | 8 |
+| 22 | 32 | 32 | 32 | 32 | 32 | 24 |
+| 23 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 24 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 26 | 3 | 3 | 3 | 3 | 3 | 3 |
+| 27 | 3 | 3 | 3 | 3 | 3 | 3 |
+
+Si, como creo recordar, la documentación de Elephant usa estas direcciones (21 = P, 22 = D, 23 = I, 24 = fuerza mínima de arranque,
+26/27 = zona insensible en cada sentido), J4–J6 tienen una ganancia P 4 veces menor que J1–J3. Eso explica que J4 ceda
+por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar con la documentación; no se ha cambiado ningún parámetro.**
