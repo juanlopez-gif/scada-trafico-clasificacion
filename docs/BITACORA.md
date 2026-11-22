@@ -41,3 +41,4 @@
 - **Modo enseñanza** (`robot/teach.py`) y **primera recogida** (`robot/pick_demo.py`, poses en `robot/poses.json`): ciclo de 17.9 s, error en la posición de recogida ≤ 1.7°.
 - `pick_demo.py` acepta como argumento los segundos de succión (por defecto 1.5). Repetición con 3 s: ciclo de 16.5 s. En la recogida J2 llega a -91.14° (enseñado -91.93°), unos 0.8° más alto.
 - **Válvula de la bomba invertida:** BAJO = cerrada. Corregido en `robot/pump.py` v2. Las recogidas anteriores se hicieron con la válvula abierta.
+- **Válvula de la bomba sin actuar** (no hace clic aunque GPIO20 cambia). Fallo de hardware o de cableado; pendiente revisión física.

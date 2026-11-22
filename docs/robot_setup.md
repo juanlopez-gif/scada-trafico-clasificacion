@@ -276,3 +276,13 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
 - `robot/pump.py` v2: `pump_on()` pone los dos pines en BAJO; `release()` apaga el motor y deja la válvula abierta (reposo).
   `setup()` y el arranque (`gpio=20,21=op,dh`) dejan los dos pines en ALTO, es decir, motor apagado y válvula abierta: reposo correcto.
 - Las recogidas anteriores (`pick_demo.py`) se hicieron con la válvula abierta, así que la ventosa casi no sujetaba.
+
+### Bomba: la válvula no actúa (hardware, pendiente)
+
+- Después de corregir la lógica, la ventosa aspiró una vez. Después dejó de hacer vacío con cualquier combinación.
+- `robot/tests/valve_probe.py`: motor encendido y GPIO20 alternando bajo/alto en 4 fases de 6 s → **ninguna fase aspira**.
+- Prueba de clic: GPIO20 alternando 6 veces con el motor apagado → **la válvula no hace ningún clic**. La señal de la Pi sí cambia (comprobado con raspi-gpio).
+- Diagnóstico: la válvula no se activa, por fallo de hardware o de cableado: hilo G2 ↔ GPIO20 flojo, falta de alimentación de 5 V/GND en la caja,
+  o válvula/driver averiado. Que funcionara una vez y luego dejara de hacerlo apunta a una conexión floja o a alimentación insuficiente.
+- Comprobaciones propuestas: medir con un polímetro G2 de la caja respecto a GND (≈0 V en bajo, ≈3.3 V en alto); revisar los 5 V/GND de la caja;
+  intercambiar los hilos G2/G5 entre GPIO20/21 para descartar el pin de la Pi.
