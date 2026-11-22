@@ -25,3 +25,4 @@
   `play_test.py`, la comprobación del cero y `joint_sweep.py 4`.
 - **Tras apretar:** J3 bien (0.9° bajo empuje). J4 cede 5.7° y no vuelve a su objetivo. Leídos los parámetros de los servos:
   la dirección 21 (¿ganancia P?) vale 8 en J4–J6 frente a 32 en J1–J3. Posible causa del error de J4. Sin cambios todavía.
+- **J4, dirección 21: 8 → 12** (usuario asume el riesgo; significado no documentado). Sin vibración en reposo. Revertir con `set_servo_data(4,21,8)`.

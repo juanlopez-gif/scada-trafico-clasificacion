@@ -116,3 +116,9 @@ que eso, el juego está fuera del servo (tornillos de la carcasa o acoplamiento)
 Si, como creo recordar, la documentación de Elephant usa estas direcciones (21 = P, 22 = D, 23 = I, 24 = fuerza mínima de arranque,
 26/27 = zona insensible en cada sentido), J4–J6 tienen una ganancia P 4 veces menor que J1–J3. Eso explica que J4 ceda
 por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar con la documentación; no se ha cambiado ningún parámetro.**
+
+### Cambio de parámetro en J4 (2026-11-22, autorizado por el usuario asumiendo el riesgo)
+
+- La documentación oficial (pymycobot MyCobot_280_en.md) **no define** las direcciones de `set_servo_data`. Que la dirección 21 sea la ganancia P es una deducción.
+- `set_servo_data(4, 21, 12)`: J4 pasó de **8 → 12** (comprobado leyéndolo de nuevo). Valor original: 8. Para revertir: `set_servo_data(4, 21, 8)`.
+- En reposo, durante 6 s sin vibración: J4 fijo en -3.51°, rango 0.00°.
