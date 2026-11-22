@@ -122,3 +122,5 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
 - La documentación oficial (pymycobot MyCobot_280_en.md) **no define** las direcciones de `set_servo_data`. Que la dirección 21 sea la ganancia P es una deducción.
 - `set_servo_data(4, 21, 12)`: J4 pasó de **8 → 12** (comprobado leyéndolo de nuevo). Valor original: 8. Para revertir: `set_servo_data(4, 21, 8)`.
 - En reposo, durante 6 s sin vibración: J4 fijo en -3.51°, rango 0.00°.
+- Holgura pasiva con J4 = 12 (20 s), cuánto se movió cada articulación en grados: J1 0.69, J2 1.31, J3 0.96, **J4 5.09** (antes 5.70), J5 0.09, J6 0.00.
+  Tras el empuje J4 quedó en -1.66° (no vuelve al objetivo). Mejora marginal, y no es concluyente porque la fuerza de empuje no está controlada.
