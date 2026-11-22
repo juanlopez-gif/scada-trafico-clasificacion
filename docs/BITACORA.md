@@ -20,3 +20,6 @@
 - Añadidos `robot/tests/joint_sweep.py` (barrido genérico de una articulación) y `robot/tests/play_test.py` (prueba pasiva de holgura).
 - **Prueba pasiva de holgura:** según los sensores, J2 1.8°, J3 1.0° y J4 1.6° bajo empuje manual. Pendiente que el usuario compare con
   el movimiento que nota a mano (si es mayor, el juego es mecánico, de tornillos).
+- **Conclusión de la holgura:** el usuario nota a mano un juego claramente mayor que los 1–2° que miden los sensores → el juego
+  es mecánico, fuera del servo (tornillos o acoplamiento del antebrazo). Siguiente paso: apretar con el brazo apagado y repetir
+  `play_test.py`, la comprobación del cero y `joint_sweep.py 4`.
