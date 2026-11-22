@@ -210,3 +210,11 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
 - **Los seis puntos quedan a ±0.4°.** Error absoluto medio **0.15°** (sin compensar, con la ganancia original: 3.06°).
 - Coste: unos 2–5 s por movimiento de J4. Hay que tenerlo en cuenta en el KPI de tiempo de ciclo del brazo.
 - Validado solo con el brazo vertical y J4 entre ±30°. En otras posturas de J2/J3 hay que volver a medir.
+
+## Bomba de vacío (2026-11-22)
+
+- El usuario la conectó a los pines rotulados "G2" y "G5". La bomba funciona **continuamente** desde que se conectó.
+- `set_basic_output(5, 0/1)` y `(2, 0/1)` (salidas de la base, como en el ejemplo de Elephant para la 280): **no cambia nada**.
+- `robot/tests/pump_probe.py` (5 s por fase: base G5 = 0, base G5 = 1, Pi GPIO5 alto, Pi GPIO5 bajo): **no cambia nada**.
+- Hipótesis: la bomba está alimentada directamente (5 V/GND) y el hilo de control no llega a la salida que creemos, o "G2/G5"
+  son pines de otro conector (Atom del extremo). Pendiente identificar el conector físico.
