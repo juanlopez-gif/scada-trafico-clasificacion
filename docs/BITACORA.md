@@ -15,3 +15,6 @@
   - Las dos fallan para objetivos positivos (+3.4°, +5.6°). La traza mostró que la causa es la dependencia de la zona, no la
     bajada final. Se deja como **experimental**, sin usarla en producción.
 - **Repositorio creado.**
+- **J3 revisado** (barrido ±30°): posiciona bien (≤ 0.8°, sin efecto del sentido). Durante el barrido J4 cedió hasta ~4° por
+  el peso de la muñeca. Pendiente revisar a mano si hay juego mecánico (tornillos) que el encoder no ve.
+- Añadidos `robot/tests/joint_sweep.py` (barrido genérico de una articulación) y `robot/tests/play_test.py` (prueba pasiva de holgura).

@@ -68,3 +68,21 @@ Pendiente:
 - Comprobar a mano la holgura mecánica de J4 con el brazo encendido.
 - Comprobar si hay herramienta montada en el extremo (carga).
 - Decidir entre aceptar ±3–5° (la cámara corrige la posición de la pieza), una corrección con realimentación o revisar el servo.
+
+## J3: barrido de comprobación (2026-11-22)
+
+Barrido sin compensar (`robot/tests/joint_sweep.py 3 30 20`, brazo vertical, velocidad 20). Error = real − objetivo, en grados:
+
+| Objetivo | Subiendo | Bajando |
+|---|---|---|
+| -30 | -0.76 | -0.76 |
+| -15 | -0.64 | -0.64 |
+| 0 | -0.35 | -0.35 |
+| 15 | +0.20 | +0.46 |
+| 30 | +0.41 | +0.41 |
+
+- **J3 posiciona bien:** error ≤ 0.8° y casi no cambia según el sentido (holgura ≤ 0.3° según su propio encoder).
+- Al llevar J3 a +30°, **J4 (que no se movía) pasó de -0.5° a +3.95°**: la muñeca cede por su peso. Esto apunta otra vez a J4.
+- Límite de la prueba: el encoder mide el eje del servo. Si el juego está entre el servo y el segmento (tornillos de la
+  carcasa o del acoplamiento flojos), el barrido no lo detecta. Hay que revisarlo a mano: con el brazo encendido, mover
+  suavemente el segmento; si se mueve pero la lectura no cambia, el juego es mecánico (tornillos) y no del servo.
