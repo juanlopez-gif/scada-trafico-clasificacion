@@ -156,3 +156,21 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
 
 - Error absoluto medio: 3.06° (8) → 2.04° (12) → **1.56° (16)**. Error máximo: 6.70° → 3.98° → **3.01°**.
 - Cada aumento mejora menos que el anterior. Los errores siguen siendo todos negativos.
+
+### J4: recalibración tras apretar (ganancia 16)
+
+- Con la muesca alineada, J4 leía -5.27° (el apriete había movido la referencia unos 5°). `set_servo_calibration(4)` → 0.0°. La ganancia 16 se mantiene.
+- Barrido `joint_sweep.py 4 30 20`, error en grados (una lectura salió vacía):
+
+| Objetivo | Subiendo | Bajando |
+|---|---|---|
+| -30 | -1.64 | -1.64 |
+| -15 | -3.10 | -1.43 |
+| 0 | -2.81 | -1.31 |
+| 15 | -2.44 | -1.38 |
+| 30 | (sin lectura) | -0.21 |
+
+- **Prácticamente igual que antes de recalibrar.** El desfase negativo no venía del cero: J4 siempre se para por debajo del
+  objetivo. Encaja con un control proporcional sin término integral (dirección 23 = 0) frente a una carga constante en el
+  sentido negativo (peso de la herramienta o tensión de cables). Al subir la ganancia P disminuye, pero no desaparece.
+- Al bajar, el error es ya bastante constante (-1.3 a -1.6°). Opción para corregirlo: "llegar desde arriba + 1.4°" en software.
