@@ -249,3 +249,22 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
   estable y el identificador de arranque no cambió: la Pi no se reinició. **La bomba no provoca caídas de tensión en un encendido normal.**
   La causa del reinicio de las 19:09 sigue sin conocerse. Si se repite, conviene guardar el registro entre arranques
   (`Storage=persistent` en journald) para poder ver qué pasó.
+
+## Modo enseñanza y primera recogida (2026-11-22)
+
+- `robot/teach.py` (+ `teach.ps1`): suelta todos los servos, muestra los ángulos en directo y al terminar (o con Ctrl-C) vuelve
+  a dar fuerza en la posición actual. Se ejecuta con `ssh -t` desde la Pi para que Ctrl-C llegue y los servos recuperen la fuerza.
+- Posición de recogida enseñada a mano: `[-12.39, -91.93, 0.0, 2.37, 1.23, 36.38]`, coords `[262.4, -122.1, 81.2, -179.8, 2.9, -140.6]`
+  (ventosa hacia abajo, z ≈ 81 mm). Guardada en `robot/poses.json` junto con `home` y `pick_approach` (J2 = -75°, unos 17° por encima).
+- `robot/pick_demo.py`: home → aproximación → recogida (bomba) → subir → home → soltar. Velocidad 15 (10 cerca de la pieza),
+  sin compensar J4. Primera ejecución:
+
+| Paso | Tiempo | Error máximo |
+|---|---|---|
+| home | 4.1 s | 1.8° (J5/J6) |
+| aproximación | 3.6 s | 3.4° (J4) |
+| recogida | 1.7 s | 1.7° (J6); J2 0.6°, J4 1.3° |
+| subir | 1.7 s | 2.6° (J2) |
+| home | 4.1 s | 1.8° |
+
+  **Ciclo total: 17.9 s** (incluye 1.5 s de succión y 1 s de válvula).

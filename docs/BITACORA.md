@@ -38,3 +38,4 @@
   Pendiente que arranque apagada tras reiniciar (`gpio=20,21=op,dh` en `/boot/config.txt`).
 - **Arranque con la bomba apagada verificado** tras reiniciar. Prueba de tensión con la bomba 3 s: sin caídas de tensión ni reinicio.
   El reinicio de las 19:09 sigue sin explicación.
+- **Modo enseñanza** (`robot/teach.py`) y **primera recogida** (`robot/pick_demo.py`, poses en `robot/poses.json`): ciclo de 17.9 s, error en la posición de recogida ≤ 1.7°.

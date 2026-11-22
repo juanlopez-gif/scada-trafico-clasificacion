@@ -1,0 +1,7 @@
+{
+  "_info": "Posiciones articulares (grados) del myCobot Pi 280. Enseñadas a mano con robot/teach.py el 2026-11-22.",
+  "home": [0, 0, 0, 0, 0, 0],
+  "pick": [-12.39, -91.93, 0.0, 2.37, 1.23, 36.38],
+  "pick_approach": [-12.39, -75.0, 0.0, 2.37, 1.23, 36.38],
+  "_pick_coords_mm_deg": [262.4, -122.1, 81.2, -179.77, 2.85, -140.58]
+}
