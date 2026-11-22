@@ -1,0 +1,70 @@
+# myCobot Pi 280: puesta en marcha y mediciones
+
+## Red
+
+- PC: adaptador `Ethernet` (Realtek GbE), IP fija manual 192.168.1.5/24.
+- Pi: `raspberrypi.local` → 169.254.169.88 (dirección automática APIPA, sin DHCP).
+- Las dos IPv4 están en subredes distintas: **por IPv4 no hay comunicación**. Se usa IPv6 link-local:
+  `fe80::dd9d:a398:6441:a5f8%7` (el `%7` es el índice del adaptador Ethernet del PC; puede cambiar si cambian los adaptadores,
+  compruébalo con `Get-NetAdapter`).
+- Alternativa para IPv4/VNC: añadir una IP 169.254.x.x/16 al adaptador Ethernet del PC (requiere administrador).
+- Servicios abiertos: SSH (22), VNC (5900). El servidor socket de pymycobot (9000) no está arrancado.
+
+## Sistema de la Pi
+
+- Raspbian 10 (Debian Buster), kernel 5.10.52-v7l+, armv7l. OpenSSH 7.9p1.
+- pymycobot 2.5.3; brazo en `/dev/ttyAMA0` a 1 000 000 baud.
+- Usuario `pi`. La contraseña es la de fábrica: conviene cambiarla (`passwd`) antes de usar una red compartida.
+
+## Acceso SSH sin contraseña
+
+- Clave dedicada en el PC: `%USERPROFILE%\.ssh\mycobot_ed25519` (sin passphrase, comentario `pc-scada-mycobot`),
+  instalada en `~/.ssh/authorized_keys` de la Pi.
+- Revocar: borrar en la Pi la línea con `pc-scada-mycobot` de `~/.ssh/authorized_keys`.
+
+```powershell
+ssh -i $env:USERPROFILE\.ssh\mycobot_ed25519 pi@fe80::dd9d:a398:6441:a5f8%7
+```
+
+## Reloj
+
+- La Pi no tiene RTC ni internet: arrancó con fecha 2024-04-05. Se puso en hora el 2026-11-22 copiando la hora UTC del PC
+  (`sudo date -u -s ...`).
+- Zona horaria de fábrica: `Asia/Shanghai` (+08:00). No se ha cambiado.
+- Tras un reinicio la hora volverá a ser incorrecta. **Decisión recomendada:** las marcas de tiempo de la telemetría las pone
+  el PC al recibir cada dato; la hora de la Pi no se usa para registrar.
+
+## Lecturas iniciales (2026-11-22)
+
+- `is_power_on()` = 1, velocidad configurada 50.
+- Ángulos iniciales: `[168.57, -60.55, 79.01, 66.79, 169.89, -125.77]`.
+- Posición cero alcanzada: `[0.08, -0.52, -0.17, -2.02, 1.66, -1.84]`, coords `[51.3, -61.9, 410.4, ...]`.
+- `[30,-20,-20,0,0,0]` a velocidad 20 → `[29.88, -20.56, -20.83, -3.07, 1.23, -1.49]`.
+- `get_angles()` devuelve `[]` de forma puntual; hay que reintentar. `is_servo_enable()` devuelve `None` en este firmware.
+
+## J4: recalibración y error de posicionado
+
+1. `release_servo(4)` → muesca alineada a mano → `set_servo_calibration(4)` → `focus_servo(4)`.
+   En la muesca, la lectura pasó de 0.87° a 0.08°.
+2. Barrido sin compensar (brazo vertical, velocidad 20, error = real − objetivo, en grados):
+
+   | Objetivo | Llegando desde abajo | Llegando desde arriba |
+   |---|---|---|
+   | -30 | -2.78 | -2.87 |
+   | -15 | -6.70 | -2.40 |
+   | 0 | -5.27 | -2.02 |
+   | 15 | -3.23 | -1.73 |
+   | 30 | -1.79 | -1.79 |
+
+3. Compensación "llegar desde arriba + 2.2°" (`robot/mycobot_comp.py`). Verificación: errores 0.08, **5.59** (30°),
+   -0.02, **3.36** (15°), -0.49, 0.08.
+4. Traza (`robot/tests/j4_trace.py`): orden 45° subiendo → 47.1°; orden 32.2° bajando → 35.6°; orden 2.2° bajando → 0.0°.
+
+**Conclusión:** el error de J4 depende de la zona (el peso de la muñeca tira hacia fuera de la vertical) y tiene una holgura
+de unos 5°. Una compensación sin realimentación no lo corrige de forma fiable; el error medio baja de ~3° a ~1.6°, pero puede
+llegar a +5.6°. Además, el efecto del peso cambiará con la postura de J2/J3, que no se ha medido.
+
+Pendiente:
+- Comprobar a mano la holgura mecánica de J4 con el brazo encendido.
+- Comprobar si hay herramienta montada en el extremo (carga).
+- Decidir entre aceptar ±3–5° (la cámara corrige la posición de la pieza), una corrección con realimentación o revisar el servo.
