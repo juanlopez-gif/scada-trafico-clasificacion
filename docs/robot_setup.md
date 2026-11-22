@@ -243,3 +243,9 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
 - Como no hay RTC, cada arranque empieza en la misma fecha guardada (2024-04-06 03:17 CST). Se volvió a poner la hora.
 - Hipótesis: el pico de corriente al arrancar la bomba hace caer la tensión de la Pi. Vigilar: comprobar `uptime` y
   `get_throttled` antes y después de cada `pump_on()`.
+- **Verificado tras reiniciar (19:17 UTC):** al arrancar, GPIO20 y GPIO21 están como `OUTPUT level=1`, es decir, bomba apagada desde el arranque.
+  Puede haber un instante muy breve en bajo antes de que el firmware aplique la configuración.
+- **Prueba de tensión:** bomba encendida 3 s, midiendo cada 0.5 s. `get_throttled` = 0x0 en todo momento, tensión del núcleo 0.85 V
+  estable y el identificador de arranque no cambió: la Pi no se reinició. **La bomba no provoca caídas de tensión en un encendido normal.**
+  La causa del reinicio de las 19:09 sigue sin conocerse. Si se repite, conviene guardar el registro entre arranques
+  (`Storage=persistent` en journald) para poder ver qué pasó.
