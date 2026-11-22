@@ -86,3 +86,11 @@ Barrido sin compensar (`robot/tests/joint_sweep.py 3 30 20`, brazo vertical, vel
 - Límite de la prueba: el encoder mide el eje del servo. Si el juego está entre el servo y el segmento (tornillos de la
   carcasa o del acoplamiento flojos), el barrido no lo detecta. Hay que revisarlo a mano: con el brazo encendido, mover
   suavemente el segmento; si se mueve pero la lectura no cambia, el juego es mecánico (tornillos) y no del servo.
+
+## Prueba pasiva de holgura (2026-11-22)
+
+`robot/tests/play_test.py 20`: brazo vertical y encendido, el usuario empuja el antebrazo durante 20 s (72 muestras).
+Cuánto se movió cada articulación según su sensor (max − min, en grados): J1 0.34, **J2 1.83**, **J3 1.04**, **J4 1.57**, J5 0.00, J6 0.00.
+
+Bajo una fuerza ligera, los servos se desvían menos de 2° según sus sensores. Si a mano el segmento se mueve claramente más
+que eso, el juego está fuera del servo (tornillos de la carcasa o acoplamiento) → revisar con el brazo apagado.
