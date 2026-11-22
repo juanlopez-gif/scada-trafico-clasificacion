@@ -268,3 +268,11 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
 | home | 4.1 s | 1.8° |
 
   **Ciclo total: 17.9 s** (incluye 1.5 s de succión y 1 s de válvula).
+
+### Bomba: corrección de la lógica de la válvula
+
+- Con la bomba encendida y GPIO20 en ALTO, el motor giraba pero **no aspiraba**. Con GPIO20 en BAJO sí aspira (confirmado por el usuario).
+- Lógica correcta: **GPIO20 BAJO = válvula cerrada (aspira)**, **ALTO = válvula abierta (entra aire, suelta)**. El motor no cambia (GPIO21 BAJO = encendido).
+- `robot/pump.py` v2: `pump_on()` pone los dos pines en BAJO; `release()` apaga el motor y deja la válvula abierta (reposo).
+  `setup()` y el arranque (`gpio=20,21=op,dh`) dejan los dos pines en ALTO, es decir, motor apagado y válvula abierta: reposo correcto.
+- Las recogidas anteriores (`pick_demo.py`) se hicieron con la válvula abierta, así que la ventosa casi no sujetaba.
