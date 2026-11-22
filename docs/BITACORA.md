@@ -28,3 +28,4 @@
 - **J4, dirección 21: 8 → 12** (usuario asume el riesgo; significado no documentado). Sin vibración en reposo. Revertir con `set_servo_data(4,21,8)`.
 - Holgura con J4 = 12: J4 5.09° (antes 5.70°). Mejora marginal, no concluyente; pendiente el barrido de J4 para comparar.
 - **Barrido de J4 con ganancia 12:** error medio de 3.06° a 2.04°, máximo de 6.7° a 4.0°. Se mantiene el valor 12.
+- **J4, dirección 21: 12 → 16.** Sin vibración. Error medio de 2.04° a 1.56° (3.06° con el valor original 8). Se mantiene 16.

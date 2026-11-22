@@ -140,3 +140,19 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
 - Error absoluto medio: **3.06° → 2.04°** (−33 %). Error máximo: 6.70° → 3.98°. Diferencia entre subir y bajar en -15°: 4.3° → 2.3°.
 - El efecto del cambio es claro y apoya que la dirección 21 actúa como ganancia proporcional.
 - Todos los errores siguen siendo negativos (≈ -1.2 a -1.9° al bajar): queda un desfase sistemático, quizá porque el cero se movió al apretar.
+
+### J4 con ganancia 16
+
+- `set_servo_data(4, 21, 16)` (12 → 16), comprobado leyéndolo de nuevo. En reposo durante 6 s no vibra (rango 0.00°).
+- Barrido `joint_sweep.py 4 30 20`, error en grados:
+
+| Objetivo | Subiendo (8 / 12 / **16**) | Bajando (8 / 12 / **16**) |
+|---|---|---|
+| -30 | -2.78 / -1.90 / **-1.55** | -2.87 / -1.90 / **-1.55** |
+| -15 | -6.70 / -3.98 / **-3.01** | -2.40 / -1.69 / **-1.43** |
+| 0 | -5.27 / -3.60 / **-2.63** | -2.02 / -1.58 / **-1.23** |
+| 15 | -3.23 / -2.17 / **-1.56** | -1.73 / -1.21 / **-1.03** |
+| 30 | -1.79 / -1.18 / **-0.83** | -1.79 / -1.18 / **-0.83** |
+
+- Error absoluto medio: 3.06° (8) → 2.04° (12) → **1.56° (16)**. Error máximo: 6.70° → 3.98° → **3.01°**.
+- Cada aumento mejora menos que el anterior. Los errores siguen siendo todos negativos.
