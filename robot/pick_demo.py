@@ -4,6 +4,7 @@ Se ejecuta en la Pi desde ~/scada (necesita mycobot_comp.py, pump.py y poses.jso
 Velocidades bajas. Se registra el tiempo y los angulos de cada paso (datos para el KPI de tiempo de ciclo).
 """
 import json
+import sys
 import os
 import time
 from pymycobot.mycobot import MyCobot
@@ -13,6 +14,7 @@ import pump
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = json.load(open(os.path.join(HERE, 'poses.json')))
 V_FAST, V_SLOW = 15, 10
+SUCTION_S = float(sys.argv[1]) if len(sys.argv) > 1 else 1.5  # segundos de succion antes de subir
 
 mc = MyCobot('/dev/ttyAMA0', 1000000)
 time.sleep(0.5)
@@ -35,7 +37,7 @@ move('aproximacion', P['pick_approach'], V_FAST)
 move('pick', P['pick'], V_SLOW)
 pump.pump_on()
 print('BOMBA ON', pump.state(), flush=True)
-time.sleep(1.5)
+time.sleep(SUCTION_S)
 move('subir', P['pick_approach'], V_SLOW)
 move('home', P['home'], V_FAST)
 pump.release()
