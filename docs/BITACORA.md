@@ -34,3 +34,5 @@
 - **Compensación v3** (`OFFSET_DEG` 2.2 → 1.4), copiada a la Pi: error medio 0.58° (antes 1.60°), 5/6 puntos a ±0.4°. Falla 30° viniendo desde abajo (+2.7°).
 - **Compensación v4** (corrección con realimentación, copiada a la Pi): los 6 puntos a ±0.4°, error medio 0.15°. Validada solo con el brazo vertical.
 - **Bomba de vacío:** funciona siempre. Ni las salidas G2/G5 de la base ni el GPIO5 de la Pi la controlan. Pendiente identificar el conector.
+- **Bomba resuelta:** caja G5 → GPIO21 (motor), caja G2 → GPIO20 (válvula), activas a nivel bajo. Módulo `robot/pump.py` probado.
+  Pendiente que arranque apagada tras reiniciar (`gpio=20,21=op,dh` en `/boot/config.txt`).

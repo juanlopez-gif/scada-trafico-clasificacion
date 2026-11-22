@@ -218,3 +218,14 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
 - `robot/tests/pump_probe.py` (5 s por fase: base G5 = 0, base G5 = 1, Pi GPIO5 alto, Pi GPIO5 bajo): **no cambia nada**.
 - Hipótesis: la bomba está alimentada directamente (5 V/GND) y el hilo de control no llega a la salida que creemos, o "G2/G5"
   son pines de otro conector (Atom del extremo). Pendiente identificar el conector físico.
+
+### Bomba: cableado real y control (resuelto)
+
+- Los rótulos "G2" y "G5" son **de la caja de la bomba**, no del robot: **G5 (motor) → Pi GPIO21**, **G2 (válvula) → Pi GPIO20** (BCM).
+- Las dos señales son **activas a nivel bajo** (bajo = encendido o válvula abierta). Al arrancar la Pi esos pines quedan en bajo, y por eso
+  la bomba funcionaba continuamente.
+- `robot/tests/pump_gpio_test.py`: con los dos pines en alto se apaga; GPIO21 bajo la enciende; GPIO20 bajo abre la válvula. Confirmado por el usuario.
+- Módulo `robot/pump.py` (copia en la Pi en `~/scada/`): `setup()`, `pump_on()`, `pump_off()`, `release()` y `state()`. Probado con
+  `robot/tests/pump_module_test.py`: encender 3 s → soltar, el estado se lee bien.
+- **Pendiente:** tras cada reinicio la bomba arranca sola hasta que se ejecuta `pump.setup()`. Solución propuesta: añadir
+  `gpio=20,21=op,dh` a `/boot/config.txt` (el firmware deja los pines como salida en alto desde el arranque). No aplicado.
