@@ -124,3 +124,19 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
 - En reposo, durante 6 s sin vibración: J4 fijo en -3.51°, rango 0.00°.
 - Holgura pasiva con J4 = 12 (20 s), cuánto se movió cada articulación en grados: J1 0.69, J2 1.31, J3 0.96, **J4 5.09** (antes 5.70), J5 0.09, J6 0.00.
   Tras el empuje J4 quedó en -1.66° (no vuelve al objetivo). Mejora marginal, y no es concluyente porque la fuerza de empuje no está controlada.
+
+### Barrido de J4 con ganancia 12 (comparable con el de ganancia 8)
+
+`joint_sweep.py 4 30 20`, brazo vertical. Error = real − objetivo, en grados:
+
+| Objetivo | Subiendo (8) | Subiendo (12) | Bajando (8) | Bajando (12) |
+|---|---|---|---|---|
+| -30 | -2.78 | -1.90 | -2.87 | -1.90 |
+| -15 | -6.70 | **-3.98** | -2.40 | -1.69 |
+| 0 | -5.27 | **-3.60** | -2.02 | -1.58 |
+| 15 | -3.23 | -2.17 | -1.73 | -1.21 |
+| 30 | -1.79 | -1.18 | -1.79 | -1.18 |
+
+- Error absoluto medio: **3.06° → 2.04°** (−33 %). Error máximo: 6.70° → 3.98°. Diferencia entre subir y bajar en -15°: 4.3° → 2.3°.
+- El efecto del cambio es claro y apoya que la dirección 21 actúa como ganancia proporcional.
+- Todos los errores siguen siendo negativos (≈ -1.2 a -1.9° al bajar): queda un desfase sistemático, quizá porque el cero se movió al apretar.
