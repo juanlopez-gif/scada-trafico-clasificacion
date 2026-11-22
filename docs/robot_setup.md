@@ -229,3 +229,17 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
   `robot/tests/pump_module_test.py`: encender 3 s → soltar, el estado se lee bien.
 - **Pendiente:** tras cada reinicio la bomba arranca sola hasta que se ejecuta `pump.setup()`. Solución propuesta: añadir
   `gpio=20,21=op,dh` a `/boot/config.txt` (el firmware deja los pines como salida en alto desde el arranque). No aplicado.
+
+### Bomba: arranque apagado tras reiniciar (aplicado)
+
+- Copia de seguridad: `/boot/config.txt.bak-20261122`. Añadido al final de `/boot/config.txt`, en una sección `[all]`:
+  `gpio=20,21=op,dh` (GPIO20/21 como salida en ALTO desde el arranque, es decir, bomba apagada). Se aplica en el próximo reinicio; sin verificar todavía.
+
+### Reinicio inesperado de la Pi durante las pruebas de la bomba
+
+- A las 19:16 UTC la Pi llevaba 7 min encendida: se reinició sola hacia las 19:09 UTC, durante las pruebas de la bomba.
+  El registro del sistema no se guarda entre arranques, así que no se puede ver la causa. `vcgencmd get_throttled` = 0x0
+  (sin caídas de tensión desde este arranque).
+- Como no hay RTC, cada arranque empieza en la misma fecha guardada (2024-04-06 03:17 CST). Se volvió a poner la hora.
+- Hipótesis: el pico de corriente al arrancar la bomba hace caer la tensión de la Pi. Vigilar: comprobar `uptime` y
+  `get_throttled` antes y después de cada `pump_on()`.
