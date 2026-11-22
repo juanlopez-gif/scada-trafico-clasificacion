@@ -31,3 +31,4 @@
 - **J4, dirección 21: 12 → 16.** Sin vibración. Error medio de 2.04° a 1.56° (3.06° con el valor original 8). Se mantiene 16.
 - **J4 recalibrado tras apretar** (la referencia se había movido unos 5°). El barrido no cambia: el desfase de -1.3 a -3° es un error
   permanente del servo (sin término integral), no del cero. Propuesta: compensación "llegar desde arriba + 1.4°".
+- **Compensación v3** (`OFFSET_DEG` 2.2 → 1.4), copiada a la Pi: error medio 0.58° (antes 1.60°), 5/6 puntos a ±0.4°. Falla 30° viniendo desde abajo (+2.7°).

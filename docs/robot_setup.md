@@ -174,3 +174,21 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
   objetivo. Encaja con un control proporcional sin término integral (dirección 23 = 0) frente a una carga constante en el
   sentido negativo (peso de la herramienta o tensión de cables). Al subir la ganancia P disminuye, pero no desaparece.
 - Al bajar, el error es ya bastante constante (-1.3 a -1.6°). Opción para corregirlo: "llegar desde arriba + 1.4°" en software.
+
+### Compensación v3 (offset 1.4°, ganancia J4 = 16, cero recalibrado)
+
+`robot/tests/j4_verify.py` (orden 0, 30, -15, 15, -30, 0), error en grados:
+
+| Objetivo | v1/v2 (ganancia 8) | **v3** |
+|---|---|---|
+| 0 | +0.08 | **+0.08** |
+| 30 | +5.59 | **+2.69** |
+| -15 | -0.02 | **-0.02** |
+| 15 | +3.36 | **+0.38** |
+| -30 | -0.49 | **-0.23** |
+| 0 | +0.08 | **+0.08** |
+
+- Error absoluto medio: 1.60° → **0.58°**. Cinco de seis puntos quedan a ±0.4°.
+- Falla el caso de 30° viniendo desde abajo: sube a 45°, baja a 31.4° y se para en 32.69° (+1.3° por encima de la orden).
+  Tras una subida grande, la bajada siguiente se queda corta: parece holgura al cambiar de sentido.
+- Posible mejora: una corrección con realimentación (leer y reenviar una vez si |error| > 1°).

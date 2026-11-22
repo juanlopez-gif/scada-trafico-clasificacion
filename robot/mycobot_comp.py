@@ -12,9 +12,12 @@ Estrategia: toda orden a J4 se hace "llegando desde arriba":
     y despues baja a objetivo + OFFSET_DEG.
 Las demas articulaciones se mandan sin cambios.
 
-Verificacion v1 (aproximacion fija +8 deg): al venir desde abajo J4 se quedaba corto en la
-subida y la bajada final era de solo 1-3 deg, dentro de la zona muerta del servo, que no se
-movia (errores +3.3 y +5.6 deg). De ahi la bajada minima MIN_DESCENT_DEG y APPROACH_DEG = 15.
+Historial:
+  v1/v2 (servo J4 con ganancia 8, offset 2.2): fallaban para objetivos positivos (+3.3, +5.6 deg)
+  porque con ganancia baja el error cambiaba de signo segun la zona.
+  v3 (2026-11-22): tras apretar tornillos, ganancia del servo J4 (direccion 21) 8 -> 16 y
+  recalibrar el cero, el error al bajar es estable entre -1.2 y -1.6 deg en todo el recorrido
+  -> OFFSET_DEG = 1.4. Requiere que J4 tenga la ganancia 16 (ver docs/robot_setup.md).
 
 Uso:
     from pymycobot.mycobot import MyCobot
@@ -25,7 +28,7 @@ Uso:
 import time
 
 J4 = 4                 # numero de articulacion (1..6)
-OFFSET_DEG = 2.2       # compensacion del error estable al llegar desde arriba
+OFFSET_DEG = 1.4       # compensacion del error estable al llegar desde arriba (ganancia J4 = 16)
 APPROACH_DEG = 15.0    # cuanto se pasa por encima antes de bajar (si viene desde abajo)
 MIN_DESCENT_DEG = 5.0  # bajada final minima para salir de la zona muerta del servo
 J4_LIMITS = (-165.0, 165.0)  # limites aproximados de J4 en el 280
