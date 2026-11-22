@@ -192,3 +192,21 @@ por el peso de la muñeca y no corrija errores de unos 3–6°. **Sin confirmar 
 - Falla el caso de 30° viniendo desde abajo: sube a 45°, baja a 31.4° y se para en 32.69° (+1.3° por encima de la orden).
   Tras una subida grande, la bajada siguiente se queda corta: parece holgura al cambiar de sentido.
 - Posible mejora: una corrección con realimentación (leer y reenviar una vez si |error| > 1°).
+
+### Compensación v4 (v3 + corrección con realimentación)
+
+Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía la orden de J4 corrigiéndola (2 veces como máximo, 5° por intento como máximo).
+`j4_verify.py`, error en grados (tiempo entre paréntesis):
+
+| Objetivo | v3 | **v4** |
+|---|---|---|
+| 0 | +0.08 | **+0.08** (2.6 s) |
+| 30 | +2.69 | **-0.12** (5.2 s, una corrección) |
+| -15 | -0.02 | **-0.02** (2.3 s) |
+| 15 | +0.38 | **+0.38** (4.0 s) |
+| -30 | -0.23 | **-0.23** (2.3 s) |
+| 0 | +0.08 | **+0.08** (3.5 s) |
+
+- **Los seis puntos quedan a ±0.4°.** Error absoluto medio **0.15°** (sin compensar, con la ganancia original: 3.06°).
+- Coste: unos 2–5 s por movimiento de J4. Hay que tenerlo en cuenta en el KPI de tiempo de ciclo del brazo.
+- Validado solo con el brazo vertical y J4 entre ±30°. En otras posturas de J2/J3 hay que volver a medir.

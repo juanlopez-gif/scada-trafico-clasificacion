@@ -18,6 +18,9 @@ Historial:
   v3 (2026-11-22): tras apretar tornillos, ganancia del servo J4 (direccion 21) 8 -> 16 y
   recalibrar el cero, el error al bajar es estable entre -1.2 y -1.6 deg en todo el recorrido
   -> OFFSET_DEG = 1.4. Requiere que J4 tenga la ganancia 16 (ver docs/robot_setup.md).
+  v4: correccion con realimentacion (_correct_j4). Si tras el movimiento |error| > 1 deg,
+  reenvia la orden corrigiendo con la lectura real (maximo 2 veces). Motivo: en v3, ir a 30 deg
+  desde abajo se quedaba +2.7 deg por encima.
 
 Uso:
     from pymycobot.mycobot import MyCobot
@@ -32,6 +35,9 @@ OFFSET_DEG = 1.4       # compensacion del error estable al llegar desde arriba (
 APPROACH_DEG = 15.0    # cuanto se pasa por encima antes de bajar (si viene desde abajo)
 MIN_DESCENT_DEG = 5.0  # bajada final minima para salir de la zona muerta del servo
 J4_LIMITS = (-165.0, 165.0)  # limites aproximados de J4 en el 280
+CORR_TOL_DEG = 1.0     # v4: si |error| final > esto, se corrige con la lectura real
+MAX_CORRECTIONS = 2    # v4: intentos de correccion como maximo
+MAX_CORR_STEP_DEG = 5.0  # v4: correccion maxima por intento
 
 
 def _clamp(v, lo, hi):
@@ -70,6 +76,30 @@ def _needs_approach(mc, j4_final):
     return cur[J4 - 1] < j4_final + MIN_DESCENT_DEG
 
 
+def _correct_j4(mc, target, cmd, speed, timeout, result):
+    """Correccion con realimentacion: lee J4 y, si el error supera CORR_TOL_DEG, reenvia la orden.
+
+    - Por encima del objetivo: baja la orden en el error medido (sigue llegando desde arriba).
+    - Por debajo: repite la aproximacion completa desde arriba con la orden ajustada.
+    Como mucho MAX_CORRECTIONS intentos. Cada correccion se limita a +-MAX_CORR_STEP_DEG.
+    """
+    lo, hi = J4_LIMITS
+    for _ in range(MAX_CORRECTIONS):
+        if not result:
+            return result
+        err = result[J4 - 1] - target
+        if abs(err) <= CORR_TOL_DEG:
+            return result
+        step = _clamp(err, -MAX_CORR_STEP_DEG, MAX_CORR_STEP_DEG)
+        cmd = _clamp(cmd - step, lo, hi)
+        if err < 0:  # quedo por debajo: volver a llegar desde arriba
+            mc.send_angle(J4, _clamp(cmd + APPROACH_DEG, lo, hi), speed)
+            wait_still(mc, timeout)
+        mc.send_angle(J4, cmd, speed)
+        result = wait_still(mc, timeout)
+    return result
+
+
 def send_angles_comp(mc, angles, speed, timeout=10.0):
     """send_angles con compensacion de J4. Bloquea hasta que el brazo se para."""
     angles = list(angles)
@@ -83,7 +113,8 @@ def send_angles_comp(mc, angles, speed, timeout=10.0):
         mc.send_angles(approach, speed)
         wait_still(mc, timeout)
     mc.send_angles(final, speed)
-    return wait_still(mc, timeout)
+    result = wait_still(mc, timeout)
+    return _correct_j4(mc, j4_target, final[J4 - 1], speed, timeout, result)
 
 
 def send_angle_comp(mc, joint, degree, speed, timeout=10.0):
@@ -97,4 +128,5 @@ def send_angle_comp(mc, joint, degree, speed, timeout=10.0):
         mc.send_angle(J4, _clamp(degree + APPROACH_DEG, lo, hi), speed)
         wait_still(mc, timeout)
     mc.send_angle(J4, final, speed)
-    return wait_still(mc, timeout)
+    result = wait_still(mc, timeout)
+    return _correct_j4(mc, degree, final, speed, timeout, result)

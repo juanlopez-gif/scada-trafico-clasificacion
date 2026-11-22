@@ -32,3 +32,4 @@
 - **J4 recalibrado tras apretar** (la referencia se había movido unos 5°). El barrido no cambia: el desfase de -1.3 a -3° es un error
   permanente del servo (sin término integral), no del cero. Propuesta: compensación "llegar desde arriba + 1.4°".
 - **Compensación v3** (`OFFSET_DEG` 2.2 → 1.4), copiada a la Pi: error medio 0.58° (antes 1.60°), 5/6 puntos a ±0.4°. Falla 30° viniendo desde abajo (+2.7°).
+- **Compensación v4** (corrección con realimentación, copiada a la Pi): los 6 puntos a ±0.4°, error medio 0.15°. Validada solo con el brazo vertical.
