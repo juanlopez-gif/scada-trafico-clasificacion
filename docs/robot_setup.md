@@ -286,3 +286,21 @@ Si tras el movimiento |error| > 1°, el módulo lee el ángulo real y reenvía l
   o válvula/driver averiado. Que funcionara una vez y luego dejara de hacerlo apunta a una conexión floja o a alimentación insuficiente.
 - Comprobaciones propuestas: medir con un polímetro G2 de la caja respecto a GND (≈0 V en bajo, ≈3.3 V en alto); revisar los 5 V/GND de la caja;
   intercambiar los hilos G2/G5 entre GPIO20/21 para descartar el pin de la Pi.
+
+## J4 con el brazo inclinado (2026-11-22)
+
+Prueba `robot/tests/j4_tilt_test.py <mid|approach> <raw|comp>` (todas las pasadas con `robot/tests/j4_tilt_all.ps1`).
+J4 a velocidad 20, objetivos 0, 30, -15, 15, -30, 0 (media) o 0, 15, -10, 10, -15, 0 (aproximación, más cerca de la mesa).
+
+| Postura | Sin compensar: error medio / máx. | Compensación v4: error medio / máx. |
+|---|---|---|
+| media (J2 = -45°) | -2.43° / 3.86° | -0.26° / 0.30° |
+| aproximación de la recogida (J2 = -75°) | -2.50° / 3.67° | -0.13° / 0.34° |
+
+Conclusión: la compensación v4 (`OFFSET_DEG` = 1.4°, ganancia de J4 = 16) es válida también con el brazo inclinado, con error ≤ 0.34°.
+Las demás articulaciones se mantienen a ≤ 1.8° de la postura durante el barrido.
+
+## Recogida coordinada desde el PC (2026-11-22)
+
+El vacío lo controla un Arduino UNO R4 WiFi en el PC (COM8, ver `arduino/README.md`). El brazo se controla con una sola sesión SSH
+(`robot/arm_server.py`). Con `arduino/tools/pick_pc.ps1` el ciclo pasa de 20.7 s (una sesión SSH por tramo) a 13.4 s.

@@ -54,3 +54,33 @@
   `arm_move.py` copiado a la Pi. Prueba en seco (sin mover el brazo): correcta. `robot/pump.py` y `pick_demo.py` quedan para la caja de bomba antigua.
 - **Primera recogida real con `pick_pc.ps1`** (succión 1.5 s): ciclo de 20.7 s, sin abortos; el Arduino respondió PICK/RELEASE OK.
   Error en la posición de recogida ≤ 1.9° (J2 llega a -91.58°, enseñado -91.93°). Unos 4.5 s del ciclo se van en abrir las dos sesiones SSH. **Confirmado por el usuario: cogió la pieza y la soltó en el cero.**
+- **Tiempo de ciclo reducido** (pedido por el usuario): nuevo `robot/arm_server.py` (en la Pi; una sola sesión SSH por ciclo, órdenes `move`/`angles`/`quit`
+  por stdin, sondeo de parada cada 0.25 s en lugar de 0.4 s) y `pick_pc.ps1` v2 (lo usa; espera la respuesta del Arduino en lugar de 1 s fijo;
+  opciones `-Cycles` y `-Gap`). Problema encontrado: PowerShell 5.1 antepone un BOM UTF-8 a lo que escribe en stdin → el servidor descarta
+  caracteres no ASCII y el PC escribe bytes ASCII directamente. Mismas velocidades (15 / 10).
+  **3 recogidas seguidas: 13.5, 13.4 y 13.4 s** (antes 20.7 s, −35 %). Error en la recogida ≤ 1.9° y repetible entre ciclos.
+  Tramos: home 0.9 s, aproximación 3.5 s, bajada 1.5 s, succión 2.0 s, subida 1.5 s, vuelta a home 3.9 s.
+- **J4 con el brazo inclinado** (`robot/tests/j4_tilt_test.py`, lanzado con `j4_tilt_all.ps1`; J4 a velocidad 20, 6 objetivos por pasada):
+
+  | Postura | Sin compensar: error medio / máx. | Compensación v4: error medio / máx. |
+  |---|---|---|
+  | media (J2 = -45°, J4 ±30°) | -2.43° / 3.86° | -0.26° / 0.30° |
+  | aproximación de la recogida (J2 = -75°, J4 ±15°) | -2.50° / 3.67° | -0.13° / 0.34° |
+
+  La compensación v4 vale también con el brazo inclinado; no hace falta cambiar `OFFSET_DEG`. Cuesta ~1–1.5 s más por movimiento de J4.
+  Sin compensar, J4 queda siempre por debajo y el error es mayor llegando desde abajo (3.5–3.9°), igual que con el brazo vertical.
+  Nota: la recogida (`arm_server.py`) aún usa `send_angles` sin compensar (J4 queda +1.1..+1.3° en pick y ~-3° en la aproximación).
+- **Compensación de J4 en la bajada al pick** (pedido por el usuario): `arm_server.py` acepta `pose:vel:c` (usa `send_angles_comp`) y
+  `pick_pc.ps1` baja con `pick:10:c`. 3 ciclos: **J4 en el pick a +0.44°, 0.00° y +0.09°** (antes +1.05..+1.32°); resto de articulaciones ≤ 1.8°.
+  Coste: la bajada pasa de 1.5 s a 6.5 s → **ciclo de 18.4–18.7 s** (antes 13.4 s). El tiempo extra sale de la subida previa de J4 (+15°)
+  y de las esperas de `wait_still` (0.6 s + sondeo cada 0.4 s). Posible mejora: dejar J4 alto ya en la aproximación para que la bajada
+  llegue desde arriba sin el movimiento extra.
+- **Recorte de la recogida compensada** (pedido por el usuario): nueva pose `pick_approach_hi` (aproximación con J4 = 17.37°, 15° por encima
+  del pick) para que la bajada compensada llegue a J4 desde arriba sin el movimiento extra; `mycobot_comp.wait_still` toma la espera de
+  `WAIT_START_S` / `WAIT_PERIOD_S` (por defecto 0.6 / 0.4 s, sin cambios para los scripts de prueba) y `arm_server.py` los baja a 0.4 / 0.25 s.
+  3 ciclos: **15.7, 16.0 y 16.0 s** (antes 18.4–18.7 s; sin compensar 13.4 s). Bajada compensada 3.7–4.1 s (antes 6.5 s).
+  **J4 en el pick: -0.53°, 0.00° y -0.35°.** Resto de articulaciones ≤ 1.8°.
+  Aviso: al subir, J4 queda a -4.1..-4.6° en `pick_approach` (sin compensar, llegando desde arriba), cerca del límite de aborto de 5°.
+- **Margen de J4 en la subida** (pedido por el usuario): `arm_server.py` usa límite de aborto por articulación: 5° en general y 7° para J4 en
+  pasos sin compensar (`MAX_ERR_J4_RAW_DEG`), porque su error sistemático medido llega a -4.6°. En pasos compensados (`:c`) J4 sigue a 5°.
+  No cambia ningún movimiento. Comprobado en la Pi con los errores reales de la subida (-4.56° → no aborta) y casos límite.

@@ -38,6 +38,8 @@ J4_LIMITS = (-165.0, 165.0)  # limites aproximados de J4 en el 280
 CORR_TOL_DEG = 1.0     # v4: si |error| final > esto, se corrige con la lectura real
 MAX_CORRECTIONS = 2    # v4: intentos de correccion como maximo
 MAX_CORR_STEP_DEG = 5.0  # v4: correccion maxima por intento
+WAIT_START_S = 0.6     # wait_still: espera antes de empezar a sondear (s)
+WAIT_PERIOD_S = 0.4    # wait_still: periodo de sondeo (s)
 
 
 def _clamp(v, lo, hi):
@@ -54,9 +56,15 @@ def read_angles(mc, tries=5):
     return None
 
 
-def wait_still(mc, timeout=10.0, tol=0.3, period=0.4):
-    """Espera hasta que dos lecturas seguidas difieran < tol en todas las articulaciones."""
-    time.sleep(0.6)  # dar tiempo a que el movimiento arranque
+def wait_still(mc, timeout=10.0, tol=0.3, period=None):
+    """Espera hasta que dos lecturas seguidas difieran < tol en todas las articulaciones.
+
+    La espera inicial y el periodo salen de WAIT_START_S / WAIT_PERIOD_S (se pueden cambiar desde fuera,
+    p. ej. arm_server.py los baja a 0.4 / 0.25 s para acortar el ciclo).
+    """
+    if period is None:
+        period = WAIT_PERIOD_S
+    time.sleep(WAIT_START_S)  # dar tiempo a que el movimiento arranque
     t0 = time.time()
     prev = read_angles(mc)
     while time.time() - t0 < timeout:

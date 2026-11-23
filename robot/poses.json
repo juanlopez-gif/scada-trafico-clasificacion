@@ -3,5 +3,7 @@
   "home": [0, 0, 0, 0, 0, 0],
   "pick": [-12.39, -91.93, 0.0, 2.37, 1.23, 36.38],
   "pick_approach": [-12.39, -75.0, 0.0, 2.37, 1.23, 36.38],
+  "pick_approach_hi": [-12.39, -75.0, 0.0, 17.37, 1.23, 36.38],
+  "_pick_approach_hi_info": "pick_approach con J4 = J4 de pick + 15 (APPROACH_DEG): la bajada compensada a pick llega a J4 desde arriba sin movimiento extra",
   "_pick_coords_mm_deg": [262.4, -122.1, 81.2, -179.77, 2.85, -140.58]
 }
