@@ -84,3 +84,5 @@
 - **Margen de J4 en la subida** (pedido por el usuario): `arm_server.py` usa límite de aborto por articulación: 5° en general y 7° para J4 en
   pasos sin compensar (`MAX_ERR_J4_RAW_DEG`), porque su error sistemático medido llega a -4.6°. En pasos compensados (`:c`) J4 sigue a 5°.
   No cambia ningún movimiento. Comprobado en la Pi con los errores reales de la subida (-4.56° → no aborta) y casos límite.
+- **Repetición de 3 ciclos** con la versión del commit 0992230: **15.3, 15.0 y 15.6 s**, sin abortos. J4 en el pick: -0.18°, -0.44° y +0.35°.
+  Resto de articulaciones en el pick ≤ 1.8° (J6 -1.6..-1.8°, J2 +0.8..+0.9°). J4 en la subida: -3.95..-4.39° (por debajo del nuevo límite de 7°). **Confirmado por el usuario: cogió la pieza en los 3 ciclos.**
