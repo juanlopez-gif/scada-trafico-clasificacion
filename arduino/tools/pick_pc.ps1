@@ -5,7 +5,8 @@
 # Si un tramo del brazo falla (ERR del servidor), se para ahi. Pase lo que pase, al final manda 'o' (bomba apagada).
 # Uso: .\pick_pc.ps1 [-Port COM8] [-Suction 1.5] [-Cycles 1] [-Gap 0] [-DryRun]
 #   -Gap: segundos de pausa entre ciclos (para recolocar la pieza)
-param([string]$Port = 'COM8', [double]$Suction = 1.5, [int]$Cycles = 1, [int]$Gap = 0, [switch]$DryRun)
+#   -Colors red,green: un ciclo por color; deja la pieza en su contenedor (poses place_<color>_approach y place_<color>)
+param([string]$Port = 'COM8', [double]$Suction = 1.5, [int]$Cycles = 1, [int]$Gap = 0, [string[]]$Colors, [double]$ReleaseWait = 1.0, [switch]$DryRun)
 
 $Key = "$env:USERPROFILE\.ssh\mycobot_ed25519"
 $PiHost = 'pi@fe80::dd9d:a398:6441:a5f8%7'
@@ -65,16 +66,28 @@ try {
     $proc = [System.Diagnostics.Process]::Start($psi)
     "{0}  brazo << {1}" -f (Stamp), (Read-Arm $proc)   # READY
     Send-Vacuum $sp 'o' 'OFF'
+    if ($Colors) { $Cycles = $Colors.Count }
     for ($i = 1; $i -le $Cycles; $i++) {
-        "--- ciclo $i de $Cycles ---"
+        $color = if ($Colors) { $Colors[$i - 1] } else { $null }
+        "--- ciclo $i de $Cycles $(if ($color) { "($color)" }) ---"
         $t0 = Get-Date
         if ($DryRun) {
             Send-Arm $proc 'angles'
         } else {
             Send-Arm $proc 'move home:15 pick_approach_hi:15 pick:10:c'   # aproximacion con J4 alto + bajada compensada
             Send-Vacuum $sp 'p' 'PICK'; Start-Sleep -Seconds $Suction
-            Send-Arm $proc 'move pick_approach:10 home:15'
-            Send-Vacuum $sp 'r' 'RELEASE'
+            if ($color) {
+                # clasificacion: sube, va al contenedor de su color, suelta y vuelve al cero
+                Send-Arm $proc "move pick_approach:10 place_${color}_approach:15 place_${color}:10"
+                Send-Vacuum $sp 'r' 'RELEASE'
+                # el Arduino responde RELEASE antes de actuar (bomba OFF, 100 ms, valvula abierta 700 ms):
+                # esperar a que se rompa el vacio antes de levantar, para no arrastrar la pieza
+                Start-Sleep -Seconds $ReleaseWait
+                Send-Arm $proc "move place_${color}_approach:10 home:15"
+            } else {
+                Send-Arm $proc 'move pick_approach:10 home:15'
+                Send-Vacuum $sp 'r' 'RELEASE'
+            }
         }
         "ciclo $i  {0:N1} s" -f ((Get-Date) - $t0).TotalSeconds
         if ($i -lt $Cycles -and $Gap -gt 0) {

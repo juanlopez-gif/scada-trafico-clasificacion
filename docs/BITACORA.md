@@ -114,3 +114,17 @@
 - **Prueba larga: 10 ciclos seguidos con J6 = 0 (22:44–22:49):** los 10 de **15.3 s**, sin abortos. J4 en el pick entre -0.27° y +0.09°;
   resto de articulaciones ≤ 1.8°. J4 en la subida -4.65..-4.83° (límite 7°). Tras la prueba, `servo_check.py`: las 6 articulaciones 5/5.
   J6 no vuelve a fallar con 13 ciclos seguidos desde el reinicio → se da por buena la hipótesis del tubo/J6 girando. **Confirmado por el usuario: cogió la pieza en los 10 ciclos.**
+
+## 2026-11-23
+
+- **Dos contenedores: rojo y verde** (dato del usuario). Nuevo `robot/teach_record.py` (+ `teach_record.ps1`): suelta los servos y graba la posición
+  con ESPACIO (`u` borra, `q` termina), guardando al momento en `~/scada/taught/`. El usuario grabó `place_red_approach`, `place_red`,
+  `place_green_approach` y `place_green` (copia en `robot/taught/teach_20261123_035349.json`, añadidas a `poses.json`).
+  Observación: `place_green_approach` quedó en el lado del rojo (y = -91 mm) y no encima del verde (y = +52 mm); el usuario lo da por bueno.
+- **`pick_pc.ps1 -Colors red,green`:** un ciclo por color, sin pausa: cero → pick (compensado) → `p` → aproximación de recogida →
+  `place_<color>_approach` → `place_<color>` → `r` → `place_<color>_approach` → cero.
+  **Primera clasificación: rojo 25.2 s, verde 25.6 s, sin abortos.** Error en `place_red` ≤ 2.7° (J4), en `place_green` ≤ 3.5° (J4).
+- **Corrección tras la prueba:** el Arduino responde `RELEASE` antes de abrir la válvula (100 ms + 700 ms), y el brazo empezaba a subir a la vez.
+  Añadida una espera `-ReleaseWait` (1 s por defecto) antes de levantar desde el contenedor.
+- El usuario confirma que la primera clasificación (rojo + verde) **funcionó bien**. **Repetición con la espera de 1 s tras soltar:** rojo 26.3 s,
+  verde 26.9 s, sin abortos; J4 en el pick 0.00° / -0.18°; error en las posiciones de dejada ≤ 3.9° (J4, sin compensar). **Confirmado por el usuario: cada pieza en su contenedor.**

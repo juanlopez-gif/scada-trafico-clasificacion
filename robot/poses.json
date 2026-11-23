@@ -7,5 +7,10 @@
   "pick_approach_hi": [-12.39, -75.0, 0.0, 17.37, 1.23, 0.0],
   "_pick_approach_hi_info": "pick_approach con J4 = J4 de pick + 15 (APPROACH_DEG): la bajada compensada a pick llega a J4 desde arriba sin movimiento extra",
   "_pick_taught_j6": 36.38,
-  "_pick_coords_mm_deg": [262.4, -122.1, 81.2, -179.77, 2.85, -140.58]
+  "_pick_coords_mm_deg": [262.4, -122.1, 81.2, -179.77, 2.85, -140.58],
+  "place_red_approach": [-8.52, -12.65, -0.61, -63.54, 6.5, 0.7],
+  "place_red": [-40.34, -65.21, -0.08, -16.61, 0.43, 0.7],
+  "place_green_approach": [-12.04, -21.0, -0.08, -62.49, 4.39, 0.7],
+  "place_green": [28.82, -21.26, -51.94, -9.75, 7.91, 0.7],
+  "_place_info": "place_red_approach, place_red, place_green_approach, place_green: grabadas por el usuario con teach_record.py el 2026-11-23 03:53 UTC (robot/taught/teach_20261123_035349.json)"
 }
