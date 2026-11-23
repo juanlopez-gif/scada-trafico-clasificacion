@@ -128,3 +128,5 @@
   Añadida una espera `-ReleaseWait` (1 s por defecto) antes de levantar desde el contenedor.
 - El usuario confirma que la primera clasificación (rojo + verde) **funcionó bien**. **Repetición con la espera de 1 s tras soltar:** rojo 26.3 s,
   verde 26.9 s, sin abortos; J4 en el pick 0.00° / -0.18°; error en las posiciones de dejada ≤ 3.9° (J4, sin compensar). **Confirmado por el usuario: cada pieza en su contenedor.**
+- **Repetición de la clasificación (23:06):** rojo 26.2 s, verde 26.6 s, sin abortos. J4 en el pick +1.67° (rojo, por encima de la tolerancia de
+  corrección de 1°: la compensación no lo bajó más) y 0.00° (verde). Error en las dejadas ≤ 3.95° (J4). **Confirmado por el usuario: cada pieza en su contenedor.**
