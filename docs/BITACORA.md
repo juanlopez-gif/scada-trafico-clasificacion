@@ -89,3 +89,28 @@
 - **Plan del SCADA** (`docs/plan_scada.md`, pedido por el usuario; solo plan, sin implementar): arquitectura con el PC como orquestador
   (conectores por equipo, historian SQLite, KPI, HMI web), tareas pendientes del brazo (R1–R8), vacío, Alvik/cruce/cámara, fases F1–F6,
   preguntas abiertas (contenedores, cámara, comunicación del Alvik y del cruce, color real, HMI exigida) y riesgos.
+- **Prueba de 3 ciclos tras subir el plan (22:31 local):** ciclo 1 de 18.9 s (el brazo partía de una postura fuera del cero,
+  `[22.6, 22.9, -31.4, -106.3, 13.6, 64.7]`, y el primer `home` tardó 4.5 s), ciclo 2 de 15.3 s; J4 en el pick -0.44° en ambos.
+  **El ciclo 3 abortó** antes de bajar: `get_angles()` devuelve `[]` de forma continua (0/20 lecturas buenas en 10 s, minutos después).
+  La bomba no llegó a encenderse. La Pi se había apagado y reiniciado entre las pruebas (apagado registrado a las 03:17 UTC, arranque con
+  recuperación del sistema de archivos EXT4; el enlace Ethernet cayó y volvió a los 4–5 min del arranque). Sin limitación de tensión
+  (`throttled=0x0`). Pendiente: saber si el reinicio fue manual y recuperar la comunicación con la base del brazo.
+- **Reinicio del robot por el usuario (22:34 local):** la base vuelve a responder (20/20 lecturas buenas). J4 conserva la ganancia 16 (dir. 21),
+  GPIO20/21 en ALTO (bomba antigua apagada), sin limitación de tensión. Reloj de la Pi puesto con la hora UTC del PC.
+  El brazo arranca con J4 en -107.3° (muñeca doblada), igual que al empezar la prueba anterior: la vuelta a `home` mueve J4 ~107°.
+- **Tras el reinicio:** brazo llevado al cero (J4 venía de -107°). Nueva prueba de 3 ciclos (22:35): el ciclo 1 cogió la pieza y **abortó al
+  volver a home** (`get_angles()` vacío). El usuario confirma que la bomba quedó apagada (el Arduino respondió `OFF` 3 veces) y la pieza suelta.
+- **Diagnóstico del fallo de lectura:** no es la Pi (sin reinicio, sin limitación de tensión) ni el bus entero: J1–J5 responden al encoder 10/10
+  y todos los servos responden a `get_servo_data`, pero **J6 no devuelve su encoder (0/10)**, y basta un servo sin posición para que
+  `get_angles()` y `get_coords()` devuelvan `[]`. `focus_servo(6)` no lo recupera; el reinicio del robot sí (temporalmente).
+  Hipótesis (sin confirmar): J6 se bloquea o entra en protección por el tubo de vacío o el cable que tiran de la muñeca al girar J6 a ~36°
+  en cada ciclo, o hay un conector de J6 flojo. Nuevo `robot/tests/servo_check.py` (sin mover) para ver qué articulación falla.
+- **Recogida sin girar J6** (decisión del usuario): en `robot/poses.json`, J6 = 0 en `pick`, `pick_approach` y `pick_approach_hi`
+  (enseñado 36.38°, guardado en `_pick_taught_j6`). La ventosa es redonda y J6 gira sobre su eje, así que no cambia la posición de agarre.
+  Copiado a la Pi. J6 sigue sin dar su encoder (0/10) hasta reiniciar el robot.
+- **Reinicio del robot y 3 ciclos con J6 = 0 (22:42):** antes, `servo_check.py` 10/10 en las 6 articulaciones (J4 vuelve a arrancar caído a -106°;
+  llevado al cero a velocidad 10 en 9.7 s). **3 ciclos de 15.3 s, sin abortos.** J4 en el pick: +0.70°, -0.18°, -0.18°. J6 se queda en 1.23° todo el
+  ciclo (ya no gira). Después, J6 sigue respondiendo (5/5). **Confirmado por el usuario: cogió la pieza en los 3 ciclos.** Pendiente: confirmar con más ciclos que J6 no vuelve a fallar.
+- **Prueba larga: 10 ciclos seguidos con J6 = 0 (22:44–22:49):** los 10 de **15.3 s**, sin abortos. J4 en el pick entre -0.27° y +0.09°;
+  resto de articulaciones ≤ 1.8°. J4 en la subida -4.65..-4.83° (límite 7°). Tras la prueba, `servo_check.py`: las 6 articulaciones 5/5.
+  J6 no vuelve a fallar con 13 ciclos seguidos desde el reinicio → se da por buena la hipótesis del tubo/J6 girando. **Confirmado por el usuario: cogió la pieza en los 10 ciclos.**

@@ -1,9 +1,11 @@
 {
   "_info": "Posiciones articulares (grados) del myCobot Pi 280. Enseñadas a mano con robot/teach.py el 2026-11-22.",
+  "_j6_info": "2026-11-22: J6 puesto a 0 en las poses de recogida (enseñado 36.38) para no retorcer el tubo de vacio en cada ciclo: J6 dejaba de dar su encoder. La ventosa es redonda y J6 gira sobre su eje, asi que la posicion de la ventosa no cambia.",
   "home": [0, 0, 0, 0, 0, 0],
-  "pick": [-12.39, -91.93, 0.0, 2.37, 1.23, 36.38],
-  "pick_approach": [-12.39, -75.0, 0.0, 2.37, 1.23, 36.38],
-  "pick_approach_hi": [-12.39, -75.0, 0.0, 17.37, 1.23, 36.38],
+  "pick": [-12.39, -91.93, 0.0, 2.37, 1.23, 0.0],
+  "pick_approach": [-12.39, -75.0, 0.0, 2.37, 1.23, 0.0],
+  "pick_approach_hi": [-12.39, -75.0, 0.0, 17.37, 1.23, 0.0],
   "_pick_approach_hi_info": "pick_approach con J4 = J4 de pick + 15 (APPROACH_DEG): la bajada compensada a pick llega a J4 desde arriba sin movimiento extra",
+  "_pick_taught_j6": 36.38,
   "_pick_coords_mm_deg": [262.4, -122.1, 81.2, -179.77, 2.85, -140.58]
 }
