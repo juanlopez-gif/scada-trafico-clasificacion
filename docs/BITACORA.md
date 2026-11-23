@@ -86,3 +86,6 @@
   No cambia ningún movimiento. Comprobado en la Pi con los errores reales de la subida (-4.56° → no aborta) y casos límite.
 - **Repetición de 3 ciclos** con la versión del commit 0992230: **15.3, 15.0 y 15.6 s**, sin abortos. J4 en el pick: -0.18°, -0.44° y +0.35°.
   Resto de articulaciones en el pick ≤ 1.8° (J6 -1.6..-1.8°, J2 +0.8..+0.9°). J4 en la subida: -3.95..-4.39° (por debajo del nuevo límite de 7°). **Confirmado por el usuario: cogió la pieza en los 3 ciclos.**
+- **Plan del SCADA** (`docs/plan_scada.md`, pedido por el usuario; solo plan, sin implementar): arquitectura con el PC como orquestador
+  (conectores por equipo, historian SQLite, KPI, HMI web), tareas pendientes del brazo (R1–R8), vacío, Alvik/cruce/cámara, fases F1–F6,
+  preguntas abiertas (contenedores, cámara, comunicación del Alvik y del cruce, color real, HMI exigida) y riesgos.
