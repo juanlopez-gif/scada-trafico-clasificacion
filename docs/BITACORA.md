@@ -42,3 +42,15 @@
 - `pick_demo.py` acepta como argumento los segundos de succión (por defecto 1.5). Repetición con 3 s: ciclo de 16.5 s. En la recogida J2 llega a -91.14° (enseñado -91.93°), unos 0.8° más alto.
 - **Válvula de la bomba invertida:** BAJO = cerrada. Corregido en `robot/pump.py` v2. Las recogidas anteriores se hicieron con la válvula abierta.
 - **Válvula de la bomba sin actuar** (no hace clic aunque GPIO20 cambia). Fallo de hardware o de cableado; pendiente revisión física.
+- **Vacío nuevo con Arduino** (propio del usuario, sustituye a la caja de bomba de la Pi). Placa **Arduino UNO R4 WiFi** (USB 2341:1002) en el PC, COM8.
+  Firmware `arduino/vacuum_controller/vacuum_controller.ino` (copiado del proyecto robot1 del usuario): pin 9 bomba (ALTO = encendida),
+  pin 10 válvula (ALTO = abierta), 9600 baudios, comandos `p`/`r`/`o` → `PICK`/`RELEASE`/`OFF`. Instalado `arduino-cli` 1.6.0 (winget, ArduinoSA.CLI),
+  core `arduino:renesas_uno` 1.5.3 ya presente. Compilado y subido (`--fqbn arduino:renesas_uno:unor4wifi`).
+  Prueba `arduino/tools/vacuum_test.ps1` (PICK 5 s → RELEASE → OFF): las tres respuestas OK. El R4 no se reinicia al abrir el puerto, así que
+  no aparece el mensaje de arranque (a diferencia del Uno R3). Confirmado por el usuario: la bomba aspira y la válvula suelta.
+- **El vacío lo controla el PC** (decisión del usuario). Nuevos `robot/arm_move.py` (en la Pi: recorre poses de `poses.json`, `pose:velocidad`,
+  sale con código 2 si no puede leer ángulos o el error pasa de 5°, `--dry-run` sin mover) y `arduino/tools/pick_pc.ps1` (en el PC: brazo por SSH +
+  vacío por COM8; home → aproximación → pick → `p` → espera → aproximación → home → `r`; se para si falla un tramo y manda `o` al salir).
+  `arm_move.py` copiado a la Pi. Prueba en seco (sin mover el brazo): correcta. `robot/pump.py` y `pick_demo.py` quedan para la caja de bomba antigua.
+- **Primera recogida real con `pick_pc.ps1`** (succión 1.5 s): ciclo de 20.7 s, sin abortos; el Arduino respondió PICK/RELEASE OK.
+  Error en la posición de recogida ≤ 1.9° (J2 llega a -91.58°, enseñado -91.93°). Unos 4.5 s del ciclo se van en abrir las dos sesiones SSH. **Confirmado por el usuario: cogió la pieza y la soltó en el cero.**
