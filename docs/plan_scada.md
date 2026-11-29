@@ -4,6 +4,78 @@ Plan de trabajo para pasar de las pruebas sueltas del brazo a un SCADA completo 
 Solo es el plan: no hay nada implementado de lo que se propone aquí salvo lo marcado como **hecho**.
 Lo que depende de hardware o decisiones que aún no conocemos va en [Preguntas abiertas](#9-preguntas-abiertas); no se ha supuesto nada.
 
+## 0. Flujo de la línea (descrito por el usuario el 2026-11-28; sustituye a lo que contradiga más abajo)
+
+Recorrido del Alvik sobre la cinta negra con 4 marcas azules. La barrera (servo) está entre M2 y M3, con un sensor IR de
+proximidad a cada lado y un semáforo de LEDs. Todo lo del cruce (servo, IR, LEDs) y el pulsador de "hay pieza" van al mismo
+Arduino UNO R4 WiFi del vacío. La cámara va por USB al PC.
+
+```
+   M1 ─────────── M2 ──[IR-A]──║ barrera ║──[IR-B]── M3 ─────────── M4
+ carga manual   espera      servo + semáforo R/A/V     espera a la   estación del
+ + pulsador     barrera     (se lee el ángulo)         vuelta        myCobot + cámara
+```
+
+| Paso | Dónde | Qué pasa | Sensores / datos |
+|---|---|---|---|
+| 1 | M1 | El operador pone la pieza encima del Alvik y pulsa el botón "hay pieza" (mando de operador, no cuenta como sensor) | pulsador |
+| 2 | M1 → M2 | El Alvik sigue la cinta y para en M2 (marca azul) | color y línea del Alvik |
+| 3 | M2 | IR-A detecta el Alvik → semáforo amarillo, la barrera se abre **en el acto**; cuando el ángulo confirma que está abierta → verde. La orden de avanzar llega **5 s después de la detección del IR** (y con la barrera abierta) | IR-A, ángulo del servo |
+| 4 | M2 → M4 | Cruza; IR-B lo detecta ya cruzado → amarillo, la barrera se cierra → rojo. **Pasa M3 sin parar** y para en M4 | IR-B, ángulo, color/línea |
+| 5 | M4 | La cámara detecta el color de la pieza; el myCobot la recoge y la deja en el contenedor rojo o verde | cámara, ángulos del brazo, respuestas del vacío |
+| 6 | M4 | Con el pick terminado, el Alvik gira 180° y vuelve | — |
+| 7 | M4 → M3 | Para en M3; IR-B lo detecta → se abre la barrera en el acto; avanza 5 s después de la detección, con el ángulo confirmado | IR-B, ángulo del servo |
+| 8 | M3 → M1 | Cruza (IR-A lo detecta ya cruzado → se cierra), **pasa M2 sin parar** y para en M1; gira 180° y espera el pulsador | IR-A, color/línea |
+
+Semáforo: **rojo** = barrera cerrada, **amarillo** = moviéndose (abriendo o cerrando), **verde** = abierta.
+Paradas del Alvik: ida M2 y M4; vuelta M3 y M1 (M3 a la ida y M2 a la vuelta se pasan sin parar).
+
+Hecho a fecha de hoy: la ruta de 4 marcas con paradas, giros y registro de tiempos y color (120/120 tramos en dos pruebas de
+10 vueltas), la recogida y clasificación por color del myCobot con el vacío del Arduino (cada pieza en su contenedor).
+Falta: barrera, IR, semáforo y pulsador en el Arduino; cámara; paradas selectivas; volver a enseñar el pick sobre el Alvik;
+el orquestador que lo encadena.
+
+**Primera prueba del recorrido (2026-11-29), sin pick and place:** `orquestador/recorrido.py` encadena el Alvik y el Arduino de la
+línea (pasos 1–4 y 6–8; en M4 solo una pausa). Las paradas selectivas van en el firmware del Alvik (`FOLLOW 3 1` cruza una marca sin
+parar). Sin LEDs ni condensadores en esta prueba. Probado solo con simuladores; falta subir los dos firmwares y probarlo en la mesa.
+
+### Arduino del vacío + cruce: conexiones propuestas (a confirmar con el hardware real)
+
+| Elemento | Pin del UNO R4 | Notas |
+|---|---|---|
+| Bomba (ya conectada) | D9 | a la etapa de potencia; sin cambios |
+| Válvula (ya conectada) | D10 | a la etapa de potencia; sin cambios |
+| Servo de la barrera **SG90** (marrón GND, rojo +5 V, amarillo señal) | D3 (amarillo) | rojo a una **fuente de 5 V aparte** (pico de ~0.7 A al bloquearse); marrón a GND común con el Arduino |
+| IR-A / IR-B **E18-D80NK** (marrón +5 V, azul GND, negro salida) | D4 / D5 (negro) | salida NPN de colector abierto: `INPUT_PULLUP`, **LOW = detecta**. Alcance 3–80 cm ajustable con el tornillo de detrás: ajustarlo para que solo vea el Alvik en su carril |
+| Semáforo rojo / amarillo / verde | D6 / D7 / D8 | cada LED con su resistencia (220–330 Ω) |
+| Pulsador "hay pieza" | D2 | a GND, con `INPUT_PULLUP` |
+
+Sobran pines: el UNO R4 tiene 14 digitales y 6 analógicos.
+
+Puntos a resolver antes de montarlo:
+- **Ángulo:** el SG90 no devuelve su ángulo real; se usa el ángulo ordenado (`servo.read()`) más el tiempo de movimiento (decisión del usuario).
+- **Alimentación:** los picos de corriente del servo pueden reiniciar el Arduino y dejar la bomba en un estado raro. Fuente de 5 V
+  propia para el servo, GND común y un condensador de 470–1000 µF en la alimentación del servo.
+- **Firmware:** el del vacío usa esperas bloqueantes (`delay` de 100 + 700 ms al soltar). Con la barrera en la misma placa hay que
+  reescribirlo sin bloqueos (máquinas de estado con `millis`), manteniendo las órdenes `p`/`r`/`o` y sus respuestas.
+- **Lógica local:** la apertura y el cierre por los IR se deciden en el propio Arduino (no depende de la WiFi ni del PC) y se informan
+  al PC con eventos (`IR_A`, `BARRIER OPEN angle=..`, `BARRIER CLOSED`…). El PC solo reenvía la confirmación al Alvik para que siga.
+- **Un solo programa abre el puerto USB:** el orquestador del PC tendrá que hablar con el Arduino a la vez para el vacío y para el cruce
+  (hoy `pick_pc.ps1` abre COM8 en exclusiva).
+
+Preguntas abiertas de este flujo:
+1. ~~Placa de la barrera~~ **Respondida:** el mismo Arduino UNO R4 WiFi del vacío (USB al PC).
+2. ~~Cierre~~ **Respondida:** lo cierra el IR del otro lado (ida: abre IR-A, cierra IR-B; vuelta al revés).
+3. ~~Parada en M2 a la vuelta~~ **Respondida:** no para en M2 a la vuelta (igual que M3 a la ida); para en M1, gira y espera el pulsador.
+4. ~~Salida tras abrirse~~ **Respondida:** el Alvik sigue solo en cuanto el ángulo confirma que está abierta.
+5. ~~Semáforo~~ **Respondida:** LEDs rojo (cerrada), amarillo (abriendo), verde (abierta).
+6. ~~Cámara~~ **Respondida en parte:** USB al PC. Falta el modelo.
+7. ~~Modelos~~ **Respondida:** IR = E18-D80NK (digital, NPN); servo = SG90.
+9. ~~Ángulo de la barrera~~ **Respondida:** basta con el **ángulo ordenado** (`servo.read()`); la barrera se da por abierta cuando el ángulo ordenado llega al de apertura y pasa el tiempo de movimiento del servo. No detecta un atasco.
+
+**Sensores del proyecto (decisión del usuario):** cámara (color de la pieza), ángulos de las articulaciones del myCobot, los dos IR E18-D80NK y el sensor de color del Alvik. Ángulo de la barrera = ángulo ordenado.
+8. La recogida en M4 será sobre el Alvik: hay que enseñar de nuevo la pose de pick a la altura de la pieza encima del robot.
+
 ## 1. Objetivo
 
 Un PC coordina la línea completa:

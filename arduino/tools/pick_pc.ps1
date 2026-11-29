@@ -74,18 +74,18 @@ try {
         if ($DryRun) {
             Send-Arm $proc 'angles'
         } else {
-            Send-Arm $proc 'move home:15 pick_approach_hi:15 pick:10:c'   # aproximacion con J4 alto + bajada compensada
+            Send-Arm $proc 'move home:15 pick_approach_hi:15 pick:10'   # sobre el Alvik en M4: sin pick_approach ni compensacion de J4 (2026-11-29)
             Send-Vacuum $sp 'p' 'PICK'; Start-Sleep -Seconds $Suction
             if ($color) {
                 # clasificacion: sube, va al contenedor de su color, suelta y vuelve al cero
-                Send-Arm $proc "move pick_approach:10 place_${color}_approach:15 place_${color}:10"
+                Send-Arm $proc "move pick_approach_hi:10 place_${color}_approach:15 place_${color}:10"
                 Send-Vacuum $sp 'r' 'RELEASE'
                 # el Arduino responde RELEASE antes de actuar (bomba OFF, 100 ms, valvula abierta 700 ms):
                 # esperar a que se rompa el vacio antes de levantar, para no arrastrar la pieza
                 Start-Sleep -Seconds $ReleaseWait
                 Send-Arm $proc "move place_${color}_approach:10 home:15"
             } else {
-                Send-Arm $proc 'move pick_approach:10 home:15'
+                Send-Arm $proc 'move pick_approach_hi:10 home:15'
                 Send-Vacuum $sp 'r' 'RELEASE'
             }
         }

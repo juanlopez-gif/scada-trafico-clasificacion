@@ -1,0 +1,568 @@
+"""Prueba del recorrido completo: Alvik + barrera (Arduino de la linea), SIN el pick and place del myCobot.
+
+Coordina el Alvik (WiFi, firmware alvik/alvik_wifi_agv) y el Arduino de la linea (USB, arduino/line_controller).
+Solo biblioteca estandar de Python (el puerto serie se abre con la API de Windows mediante ctypes).
+
+Recorrido de una vuelta (el Alvik empieza parado en M1 mirando hacia M2):
+  1. M1: esperar "hay pieza" (pulsador del Arduino -> BUTTON PIECE, o ENTER en el teclado).
+  2. M1 -> M2 y parar.
+  3. Barrera: el Arduino la abre en cuanto IR-A detecta el Alvik. El PC manda avanzar cuando la barrera esta ABIERTA
+     (BARRIER OPEN, angulo ordenado) y han pasado --espera-ir segundos (3 por defecto) desde que el IR lo detecto.
+  4. M2 -> M4 cruzando M3 sin parar (FOLLOW 3 1). La barrera la cierra el Arduino cuando IR-B ve pasar el Alvik.
+  5. M4: con --pick, el myCobot recoge la pieza y la deja en el contenedor de su color (--colores, uno por vuelta, a falta
+     de camara); sin --pick, pausa --pausa-m4 s. Despues, giro de 180 grados. Con --pick el Alvik gira y vuelve en cuanto
+     el brazo ha subido con la pieza a pick_approach_hi (fuera del Alvik); el brazo deja la pieza y vuelve a home mientras.
+  6. M4 -> M3 y parar. Barrera: igual que en 3, con IR-B.
+  7. M3 -> M1 cruzando M2 sin parar. Giro de 180 grados en M1. Fin de vuelta.
+Si algo falla (el Alvik para por su cuenta, el IR no detecta en --timeout-ir s, la barrera no abre...) se manda STOP y se acaba.
+Ctrl-C: STOP al Alvik.
+
+Uso (PC en la misma WiFi que el Alvik y el Arduino por USB):
+    python orquestador/recorrido.py                  # 1 vuelta
+    python orquestador/recorrido.py --vueltas 5
+    python orquestador/recorrido.py --pick --colores red          # con el pick and place del myCobot en M4
+    python orquestador/recorrido.py --llevar-m4                    # solo llevar el Alvik de M1 a M4 (para ensenar)
+Opciones: --host alvik.local --port 5000 --com COM8 --espera-ir 3 --pausa-m4 3 --timeout-ir 20
+Registro: orquestador/logs/recorrido_<fecha_hora>.csv (un evento por fila) y el del Alvik en alvik/logs/agv_<fecha>.csv.
+"""
+import argparse
+import csv
+import ctypes
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from ctypes import wintypes
+from datetime import datetime
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'alvik'))
+from supervisor import Alvik  # noqa: E402  (misma clase que usa alvik/supervisor.py)
+
+
+def stamp():
+    return datetime.now().strftime('%H:%M:%S.%f')[:-3]
+
+
+# ---------------------------------------------------------------- puerto serie (Windows, ctypes)
+class WinSerial:
+    """Puerto serie minimo con la API de Windows (sin pyserial). 9600 8N1, DTR activo."""
+
+    def __init__(self, port, baud=9600):
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        self.k = k
+        k.CreateFileW.restype = wintypes.HANDLE
+        h = k.CreateFileW('\\\\.\\' + port, 0xC0000000, 0, None, 3, 0, None)   # GENERIC_READ|WRITE, OPEN_EXISTING
+        if h in (None, wintypes.HANDLE(-1).value):
+            raise OSError(f'no se pudo abrir {port} (error {ctypes.get_last_error()}): esta conectado? lo usa otro programa?')
+        self.h = h
+        dcb = (ctypes.c_byte * 80)()                       # DCB (28 bytes; buffer holgado)
+        ctypes.cast(dcb, ctypes.POINTER(wintypes.DWORD))[0] = 28
+        if not k.BuildCommDCBW(f'baud={baud} parity=N data=8 stop=1 dtr=on rts=on', dcb) or not k.SetCommState(h, dcb):
+            raise OSError(f'no se pudo configurar {port}')
+        timeouts = (wintypes.DWORD * 5)(0xFFFFFFFF, 0xFFFFFFFF, 100, 0, 500)   # lectura: vuelve con lo que haya o a los 100 ms
+        k.SetCommTimeouts(h, timeouts)
+        k.PurgeComm(h, 0x0008 | 0x0004)                   # vaciar buffers
+
+    def read(self):
+        buf = ctypes.create_string_buffer(256)
+        n = wintypes.DWORD(0)
+        if not self.k.ReadFile(self.h, buf, 256, ctypes.byref(n), None):
+            raise OSError('error leyendo el puerto serie')
+        return buf.raw[:n.value]
+
+    def write(self, data):
+        n = wintypes.DWORD(0)
+        self.k.WriteFile(self.h, data, len(data), ctypes.byref(n), None)
+
+    def close(self):
+        self.k.CloseHandle(self.h)
+
+
+class TcpLink:
+    """Para probar sin hardware: un Arduino simulado escuchando en TCP (--com tcp:127.0.0.1:5058)."""
+
+    def __init__(self, host, port):
+        self.s = socket.create_connection((host, port), timeout=5)
+        self.s.settimeout(0.1)
+
+    def read(self):
+        try:
+            d = self.s.recv(256)
+            if not d:
+                raise OSError('conexion cerrada')
+            return d
+        except socket.timeout:
+            return b''
+
+    def write(self, data):
+        self.s.sendall(data)
+
+    def close(self):
+        self.s.close()
+
+
+# ---------------------------------------------------------------- Arduino de la linea
+class Line:
+    """Lee los eventos del Arduino en segundo plano y los guarda con la hora del PC (time.time())."""
+
+    def __init__(self, link, log):
+        self.link, self.log = link, log
+        self.events = []                  # (t, linea)
+        self.cv = threading.Condition()
+        self.alive = True
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _reader(self):
+        buf = b''
+        while self.alive:
+            try:
+                buf += self.link.read()
+            except OSError as e:
+                if self.alive:
+                    print(f'{stamp()}  ARDUINO desconectado: {e}', flush=True)
+                break
+            while b'\n' in buf:
+                line, buf = buf.split(b'\n', 1)
+                msg = line.decode(errors='replace').strip()
+                if not msg:
+                    continue
+                t = time.time()
+                with self.cv:
+                    self.events.append((t, msg))
+                    self.cv.notify_all()
+                self.log('ARDUINO', msg)
+
+    def send(self, cmd):
+        self.link.write((cmd + '\n').encode())
+        self.log('PC->ARDUINO', cmd)
+
+    def vacuum(self, c, expected, timeout=1.5):
+        """p / r / o (letra suelta, como vacuum_controller) y espera la respuesta PICK / RELEASE / OFF."""
+        t = time.time()
+        self.link.write(c.encode())
+        self.log('PC->ARDUINO', c)
+        if not self.wait(expected, t, timeout):
+            raise Abort(f'el Arduino no respondio {expected} a {c}')
+
+    def last(self, prefix, since):
+        """Ultimo evento que empieza por prefix recibido despues de since: (t, linea) o None."""
+        with self.cv:
+            for t, m in reversed(self.events):
+                if t < since:
+                    return None
+                if m.startswith(prefix):
+                    return t, m
+        return None
+
+    def wait(self, prefix, since, timeout):
+        end = time.time() + timeout
+        with self.cv:
+            while True:
+                for t, m in self.events:
+                    if t >= since and m.startswith(prefix):
+                        return t, m
+                left = end - time.time()
+                if left <= 0:
+                    return None
+                self.cv.wait(min(left, 0.2))
+
+    def close(self):
+        self.alive = False
+        self.link.close()
+
+
+# ---------------------------------------------------------------- brazo (myCobot) por una sesion SSH
+ARM_SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-i', os.path.join(os.path.expanduser('~'), '.ssh', 'mycobot_ed25519'),
+           'pi@fe80::dd9d:a398:6441:a5f8%7', 'cd ~/scada && python3 -u arm_server.py']
+
+
+class Arm:
+    """robot/arm_server.py en la Pi: una orden por linea (move pose:vel[:c] ...), responde STEP... y OK o ERR."""
+
+    def __init__(self, cmd, log):
+        self.log = log
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding='ascii', errors='replace', bufsize=1)
+        self.lines = []
+        self.cv = threading.Condition()
+        threading.Thread(target=self._reader, daemon=True).start()
+        first = self._next(20)
+        if first is None or not first.startswith('READY'):
+            raise OSError(f'el brazo no arranca (arm_server): {first}')
+
+    def _reader(self):
+        for line in self.p.stdout:
+            line = line.strip()
+            if line:
+                self.log('BRAZO', line)
+                with self.cv:
+                    self.lines.append(line)
+                    self.cv.notify_all()
+        with self.cv:
+            self.lines.append(None)
+            self.cv.notify_all()
+
+    def _next(self, timeout):
+        end = time.time() + timeout
+        with self.cv:
+            while not self.lines:
+                left = end - time.time()
+                if left <= 0:
+                    return 'TIMEOUT'
+                self.cv.wait(left)
+            return self.lines.pop(0)
+
+    def move(self, steps, timeout=90):
+        self.log('PC->BRAZO', 'move ' + steps)
+        self.p.stdin.write('move ' + steps + '\n')
+        self.p.stdin.flush()
+        while True:
+            line = self._next(timeout)
+            if line == 'OK':
+                return
+            if line is None or line == 'TIMEOUT' or line.startswith('ERR'):
+                raise Abort(f'brazo: {line or "sesion SSH cerrada"} (en: {steps})')
+
+    def close(self):
+        try:
+            self.p.stdin.write('quit\n')
+            self.p.stdin.flush()
+            self.p.wait(3)
+        except Exception:
+            self.p.kill()
+
+
+# ---------------------------------------------------------------- registro del recorrido
+class Journal:
+    FIELDS = ['hora', 'vuelta', 'fuente', 'evento', 'detalle', 'duracion_s']
+
+    def __init__(self, path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.path = path
+        self.f = open(path, 'w', newline='', encoding='utf-8')
+        self.w = csv.DictWriter(self.f, fieldnames=self.FIELDS)
+        self.w.writeheader()
+        self.lap = 0
+        self.lock = threading.Lock()
+        self.rows = []
+
+    def add(self, fuente, evento, detalle='', duracion=None, show=True):
+        row = {'hora': datetime.now().isoformat(timespec='milliseconds'), 'vuelta': self.lap, 'fuente': fuente,
+               'evento': evento, 'detalle': detalle, 'duracion_s': '' if duracion is None else f'{duracion:.2f}'}
+        with self.lock:
+            self.w.writerow(row)
+            self.f.flush()
+            self.rows.append(row)
+        if show:
+            d = '' if duracion is None else f'  ({duracion:.1f} s)'
+            print(f'{stamp()}  [{fuente}] {evento} {detalle}{d}', flush=True)
+
+    def close(self):
+        self.f.close()
+
+
+class Abort(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- recorrido
+class Route:
+    def __init__(self, robot, line, journal, args, arm=None):
+        self.robot, self.line, self.j, self.a, self.arm = robot, line, journal, args, arm
+
+    def follow(self, desde, hasta, cruzar=0):
+        cmd = 'FOLLOW' if cruzar == 0 else f'FOLLOW 3 {cruzar}'
+        txt = f'{desde} -> {hasta}' + (' (cruza sin parar)' if cruzar else '')
+        self.j.add('ALVIK', 'AVANZA', f'{txt}: {cmd}')
+        t0 = time.time()
+        ok, why = self.robot.command(cmd)
+        dt = time.time() - t0
+        cruces = [m for m in self.robot.trace if m.startswith('PASSED BLUE')]
+        if cruzar and len(cruces) != cruzar and ok:
+            why = f'paro en {hasta} pero cruzo {len(cruces)} marcas en vez de {cruzar}'
+            ok = False
+        if not ok:
+            self.j.add('ALVIK', 'FALLO', f'{txt}: {why}', dt)
+            raise Abort(f'el Alvik no llego a {hasta}: {why}')
+        self.j.add('ALVIK', 'LLEGA', hasta, dt)
+
+    def rotate(self, donde):
+        t0 = time.time()
+        ok, why = self.robot.command('ROTATE_180')
+        if not ok:
+            self.j.add('ALVIK', 'FALLO', f'giro en {donde}: {why}', time.time() - t0)
+            raise Abort(f'fallo el giro en {donde}: {why}')
+        self.j.add('ALVIK', 'GIRO 180', donde, time.time() - t0)
+
+    def barrier(self, ir, since, donde):
+        """El Alvik esta parado delante de la barrera. Espera: IR detecta (abre el Arduino), BARRIER OPEN y espera-ir s."""
+        a = self.a
+        ev = self.line.last(f'BARRIER OPENING by={ir}', since)
+        if ev is None:
+            self.j.add('PC', 'ESPERA IR', f'IR-{ir} (max {a.timeout_ir:.0f} s)')
+            ev = self.line.wait(f'BARRIER OPENING by={ir}', since, a.timeout_ir)
+            if ev is None:
+                st = self.line.last('STATUS', since)
+                raise Abort(f'IR-{ir} no detecto el Alvik en {donde} en {a.timeout_ir:.0f} s (o la barrera no estaba cerrada). '
+                            f'Mira el IR y STATUS del Arduino{": " + st[1] if st else ""}')
+        t_ir = ev[0]
+        self.j.add('PC', 'IR DETECTA', f'IR-{ir} hace {time.time() - t_ir:.1f} s, barrera abriendose')
+        op = self.line.wait('BARRIER OPEN ', t_ir, 10)
+        if op is None:
+            raise Abort('la barrera no llego a abrir en 10 s (BARRIER OPEN no llego)')
+        self.j.add('PC', 'BARRERA ABIERTA', f'{op[1]} ({op[0] - t_ir:.1f} s tras el IR)')
+        go = t_ir + a.espera_ir
+        while time.time() < go:                       # si se cierra en la espera (no deberia), no avanzar
+            if self.line.last('BARRIER CLOSING', op[0]) or self.line.last('BARRIER CLOSED', op[0]):
+                raise Abort('la barrera empezo a cerrarse antes de que pasara el Alvik')
+            time.sleep(0.05)
+        self.j.add('PC', 'ORDEN AVANZAR', f'{time.time() - t_ir:.1f} s tras detectar IR-{ir}', time.time() - t_ir)
+
+    def check_closed(self, since, donde):
+        ev = self.line.wait('BARRIER CLOSED', since, 5.0)    # cierre: 300 ms sin ver el Alvik + ~1.2 s de movimiento
+        if ev:
+            self.j.add('PC', 'BARRERA CERRADA', f'tras el paso ({donde})')
+        else:
+            self.j.add('PC', 'AVISO', f'la barrera no se ha cerrado despues del paso ({donde}): revisar el IR de cierre')
+
+    def wait_piece(self):
+        import msvcrt
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+        since = time.time()
+        self.j.add('PC', 'ESPERA PIEZA', 'pulsador "hay pieza" o ENTER')
+        while True:
+            if self.line.last('BUTTON PIECE', since):
+                self.j.add('PC', 'PIEZA', 'pulsador')
+                return
+            if msvcrt.kbhit() and msvcrt.getwch() in '\r\n':
+                self.j.add('PC', 'PIEZA', 'ENTER')
+                return
+            time.sleep(0.05)
+
+    def pick_place(self, color):
+        """En M4 con el Alvik parado: recoger la pieza y subir a pick_approach_hi (fuera del Alvik). Vuelve en ese momento
+        para que el Alvik salga; el resto (dejar la pieza en su contenedor y volver a home) sigue en otro hilo."""
+        arm, a = self.arm, self.a
+        t0 = time.time()
+        self.j.add('PC', 'PICK', f'pieza {color} (color fijado por --colores, sin camara)')
+        arm.move('home:15 pick_approach_hi:15 pick:10')   # sin pick_approach ni compensacion de J4 (2026-11-29, usuario)
+        self.line.vacuum('p', 'PICK')
+        time.sleep(a.succion)
+        arm.move('pick_approach_hi:10')
+        self.j.add('PC', 'BRAZO FUERA', 'pieza cogida y brazo en pick_approach_hi: el Alvik puede volver', time.time() - t0)
+        self.arm_error = None
+        self.arm_thread = threading.Thread(target=self._place, args=(color, t0), daemon=True)
+        self.arm_thread.start()
+
+    def _place(self, color, t0):
+        arm, a = self.arm, self.a
+        try:
+            arm.move(f'place_{color}_approach:15 place_{color}:10')
+            self.line.vacuum('r', 'RELEASE')
+            time.sleep(a.espera_suelta)                # el Arduino rompe el vacio en ~0.8 s tras RELEASE
+            arm.move(f'place_{color}_approach:10 home:15')
+            self.j.add('PC', 'PICK COMPLETO', f'{color}, brazo en home', time.time() - t0)
+        except Exception as e:                         # se informa al terminar la vuelta
+            self.arm_error = e
+            self.j.add('BRAZO', 'FALLO', str(e))
+
+    def wait_arm(self, timeout=120):
+        """Espera a que el brazo termine de dejar la pieza (hilo de _place)."""
+        th = getattr(self, 'arm_thread', None)
+        if th is None:
+            return
+        th.join(timeout)
+        if th.is_alive():
+            raise Abort(f'el brazo no ha terminado de dejar la pieza en {timeout} s')
+        self.arm_thread = None
+        if self.arm_error:
+            raise Abort(f'fallo del brazo dejando la pieza: {self.arm_error}')
+
+    def to_m4(self):
+        """Lleva el Alvik de M1 a M4 sin paradas y lo deja alli parado (para enseñar el pick al myCobot).
+        Abre la barrera a mano (BOPEN) antes de salir y la cierra (BCLOSE) cuando el Alvik ya esta en M4."""
+        t = time.time()
+        self.line.send('STATUS')
+        st = self.line.wait('STATUS', t, 2)
+        if st and 'barrier=OPEN ' in st[1]:
+            self.j.add('PC', 'BARRERA ABIERTA', 'ya estaba abierta')
+        else:
+            t = time.time()
+            self.line.send('BOPEN')
+            if not self.line.wait('BARRIER OPEN ', t, 10):
+                raise Abort('la barrera no abrio con BOPEN en 10 s')
+            self.j.add('PC', 'BARRERA ABIERTA', 'BOPEN (a mano)')
+        t_go = time.time()
+        self.follow('M1', 'M4', cruzar=2)
+        if not self.line.last('BARRIER CLOSED', t_go):      # si no la ha cerrado ya el IR de cierre
+            t = time.time()
+            self.line.send('BCLOSE')
+            if self.line.wait('BARRIER CLOSED', t, 10):
+                self.j.add('PC', 'BARRERA CERRADA', 'BCLOSE')
+        else:
+            self.j.add('PC', 'BARRERA CERRADA', 'por el IR de cierre')
+        self.j.add('PC', 'ALVIK EN M4', 'parado; se queda asi al salir del programa')
+
+    def lap(self):
+        t_lap = time.time()
+        self.wait_piece()
+        t = time.time()
+        self.follow('M1', 'M2')
+        self.barrier('A', t, 'M2')
+        t = time.time()
+        self.follow('M2', 'M4', cruzar=1)
+        self.check_closed(t, 'ida')
+        if self.arm:
+            cols = self.a.colores
+            self.pick_place(cols[(self.j.lap - 1) % len(cols)])
+        else:
+            self.j.add('PC', 'PAUSA M4', f'{self.a.pausa_m4:g} s (sin pick and place en esta prueba)')
+            time.sleep(self.a.pausa_m4)
+        self.rotate('M4')
+        t = time.time()
+        self.follow('M4', 'M3')
+        self.barrier('B', t, 'M3')
+        t = time.time()
+        self.follow('M3', 'M1', cruzar=1)
+        self.check_closed(t, 'vuelta')
+        self.rotate('M1')
+        self.wait_arm()
+        self.j.add('PC', 'VUELTA COMPLETA', '', time.time() - t_lap)
+
+
+def summary(j):
+    rows = j.rows
+    print(f'\nRESUMEN ({j.path})')
+    laps = [r for r in rows if r['evento'] == 'VUELTA COMPLETA']
+    print(f'  vueltas completas: {len(laps)}')
+    for name, key in (('tramo', 'LLEGA'), ('giro', 'GIRO 180')):
+        seg = {}
+        for r in rows:
+            if r['evento'] == key and r['duracion_s']:
+                seg.setdefault(r['detalle'], []).append(float(r['duracion_s']))
+        for k, v in seg.items():
+            print(f'  {name} -> {k}: n={len(v)} media {sum(v) / len(v):.2f} s  min {min(v):.2f}  max {max(v):.2f}')
+    bf = [float(r['duracion_s']) for r in rows if r['evento'] == 'BRAZO FUERA']
+    if bf:
+        print(f'  Alvik parado en M4 por el pick (hasta brazo en pick_approach_hi): n={len(bf)} media {sum(bf) / len(bf):.1f} s')
+    pk = [float(r['duracion_s']) for r in rows if r['evento'] == 'PICK COMPLETO']
+    if pk:
+        print(f'  pick and place en M4: n={len(pk)} media {sum(pk) / len(pk):.1f} s  min {min(pk):.1f}  max {max(pk):.1f}')
+    go = [float(r['duracion_s']) for r in rows if r['evento'] == 'ORDEN AVANZAR']
+    if go:
+        print(f'  orden de avanzar tras el IR: n={len(go)} media {sum(go) / len(go):.2f} s  min {min(go):.2f}  max {max(go):.2f}')
+    if laps:
+        v = [float(r['duracion_s']) for r in laps]
+        print(f'  vuelta (desde la pieza): media {sum(v) / len(v):.1f} s (incluye la espera de la pieza)')
+    for r in rows:
+        if r['evento'] in ('FALLO', 'AVISO', 'ABORTADO'):
+            print(f"  {r['evento']}: {r['detalle']}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Recorrido completo Alvik + barrera, sin pick and place.')
+    ap.add_argument('--vueltas', type=int, default=1)
+    ap.add_argument('--host', default='alvik.local')
+    ap.add_argument('--port', type=int, default=5000)
+    ap.add_argument('--com', default='COM8', help='puerto del Arduino de la linea (o tcp:host:puerto para el simulador)')
+    ap.add_argument('--espera-ir', dest='espera_ir', type=float, default=3.0,
+                    help='segundos desde que el IR detecta hasta la orden de avanzar')
+    ap.add_argument('--pausa-m4', dest='pausa_m4', type=float, default=3.0, help='pausa en M4 (sitio del pick and place)')
+    ap.add_argument('--timeout-ir', dest='timeout_ir', type=float, default=20.0)
+    ap.add_argument('--pick', action='store_true', help='hacer el pick and place del myCobot en M4')
+    ap.add_argument('--colores', default='red,green', help='color de la pieza en cada vuelta, en ciclo (sin camara)')
+    ap.add_argument('--succion', type=float, default=1.5, help='segundos de succion antes de levantar la pieza')
+    ap.add_argument('--espera-suelta', dest='espera_suelta', type=float, default=1.0)
+    ap.add_argument('--arm-cmd', dest='arm_cmd', help=argparse.SUPPRESS)       # pruebas: brazo simulado
+    ap.add_argument('--llevar-m4', dest='llevar_m4', action='store_true',
+                    help='solo llevar el Alvik de M1 a M4 (barrera abierta a mano) y dejarlo parado, para enseñar el pick')
+    a = ap.parse_args()
+    a.colores = [c.strip().lower() for c in a.colores.split(',') if c.strip()]
+    if a.pick and (not a.colores or any(c not in ('red', 'green') for c in a.colores)):
+        ap.error('--colores solo admite red y green')
+
+    ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+    j = Journal(os.path.join(HERE, 'logs', f'recorrido_{ts}.csv'))
+
+    if a.com.startswith('tcp:'):
+        _, h, p = a.com.split(':')
+        link = TcpLink(h, int(p))
+    else:
+        link = WinSerial(a.com)
+    line = Line(link, lambda src, msg: j.add(src, msg))
+    time.sleep(2.0)                                       # el R4 manda READY al abrir el puerto
+    line.send('STATUS')
+    st = line.wait('STATUS', time.time() - 3, 2)
+    if not st:
+        print('El Arduino no responde a STATUS: esta cargado line_controller?')
+        line.close(); j.close(); return 1
+    if 'barrier=CLOSED' not in st[1] and not a.llevar_m4:
+        if 'ira=1' in st[1] or 'irb=1' in st[1]:
+            print(f'La barrera no esta cerrada y hay algo delante de un IR ({st[1]}). Quitalo y vuelve a lanzar.')
+            line.close(); j.close(); return 1
+        print('La barrera estaba abierta: la cierro (BCLOSE) antes de empezar.')
+        t = time.time()
+        line.send('BCLOSE')
+        if not line.wait('BARRIER CLOSED', t, 10):
+            print('La barrera no se ha cerrado en 10 s. Revisa el servo.')
+            line.close(); j.close(); return 1
+
+    arm = None
+    if a.pick:
+        try:
+            arm = Arm(a.arm_cmd.split() if a.arm_cmd else ARM_SSH, lambda src, msg: j.add(src, msg))
+            line.vacuum('o', 'OFF')
+        except (OSError, Abort) as e:
+            print(f'No se puede usar el brazo: {e}')
+            if arm:
+                arm.close()
+            line.close(); j.close(); return 1
+    robot = Alvik(a.host, a.port, os.path.join(HERE, '..', 'alvik', 'logs', f'agv_{datetime.now():%Y%m%d}.csv'))
+    route = Route(robot, line, j, a, arm)
+    if arm:
+        print(f'PICK AND PLACE en M4: colores {",".join(a.colores)} (uno por vuelta). Brazo a velocidad 10-15.')
+    print(f'RECORRIDO: {a.vueltas} vuelta(s). Alvik parado en M1 mirando a M2. Avanza {a.espera_ir:.0f} s despues de que el IR'
+          f' detecte (y con la barrera abierta). Ctrl-C = STOP.')
+    rc = 0
+    try:
+        if a.llevar_m4:
+            print('LLEVAR A M4: el Alvik tiene que estar en M1 mirando a M2.', flush=True)
+            route.to_m4()
+            return 0
+        for i in range(1, a.vueltas + 1):
+            j.lap = i
+            print(f'--- vuelta {i}/{a.vueltas}', flush=True)
+            route.lap()
+    except Abort as e:
+        robot.send('STOP')
+        j.add('PC', 'ABORTADO', str(e))
+        rc = 1
+    except KeyboardInterrupt:
+        robot.send('STOP')
+        robot.wait_for('IDLE', 2)
+        j.add('PC', 'ABORTADO', 'Ctrl-C')
+        rc = 1
+    finally:
+        if arm:
+            try:
+                route.wait_arm(60)                 # no apagar el vacio con la pieza en el aire
+            except Abort as e:
+                j.add('PC', 'AVISO', str(e))
+            try:
+                line.vacuum('o', 'OFF')
+            except Abort:
+                pass
+            arm.close()
+        summary(j)
+        robot.close()
+        line.close()
+        j.close()
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -130,3 +130,231 @@
   verde 26.9 s, sin abortos; J4 en el pick 0.00° / -0.18°; error en las posiciones de dejada ≤ 3.9° (J4, sin compensar). **Confirmado por el usuario: cada pieza en su contenedor.**
 - **Repetición de la clasificación (23:06):** rojo 26.2 s, verde 26.6 s, sin abortos. J4 en el pick +1.67° (rojo, por encima de la tolerancia de
   corrección de 1°: la compensación no lo bajó más) y 0.00° (verde). Error en las dejadas ≤ 3.95° (J4). **Confirmado por el usuario: cada pieza en su contenedor.**
+
+## 2026-11-28
+
+- **Inicio del Alvik.** Mesa blanca con cinta negra como carretera (dato del usuario). Recomendación para la marca de parada: **azul mate**
+  (contrasta con blanco y negro y no se confunde con las piezas rojas y verdes de la estación; amarillo descartado por parecerse al blanco).
+  Esquema en `docs/img/alvik_marca_azul.png` (generado con `docs/img/draw_alvik_marker.py`): marca de 3–4 cm a lo largo que tapa todo el
+  ancho de la cinta. Pendiente: medir el sensor de color sobre blanco, negro y azul reales antes de fijar umbrales.
+- **Programa del Alvik** `alvik/alvik_line_stop/alvik_line_stop.ino` (C++, librería oficial Arduino_Alvik 1.1.1, núcleo `arduino:esp32` 2.0.18):
+  órdenes por USB a 115200 (`g` avanzar, `s` parar, `r` lectura, `m` continuo, `+/-` velocidad, `?` ayuda). Para solo en azul (2 lecturas seguidas
+  de `blue`/`light_blue`), si pierde la línea (suma de los 3 sensores < `LINE_MIN`), si lo levantan o a los 60 s; no arranca fuera de la cinta.
+  Consola en el PC: `alvik/tools/alvik.ps1` (interactiva o `-Send`). Instalados `arduino:esp32` y `Arduino_Alvik` (permiso del usuario) y el
+  driver DFU de la Nano ESP32 (`dpinst`, el usuario aceptó la ventana de administrador).
+- Fallo corregido antes de moverlo: la librería da las etiquetas en minúsculas (`blue`, `light_blue`); el programa comparaba con mayúsculas.
+- **La placa se quedaba en modo de carga (ROM, USB 303A:1001, COM9):** el núcleo ESP32 (`USBCDC.cpp`) reinicia en modo de carga al ver la
+  secuencia DTR/RTS que usa esptool, y la consola la generaba al abrir/cerrar el puerto. La marca (`RTC_CNTL_OPTION1`, 0x6000812C bit 0) sobrevive
+  al botón de reset. Solución: `alvik.ps1` abre con DTR y RTS activos y baja primero DTR al cerrar; para recuperar la placa sin quitar la
+  alimentación: `esptool --chip esp32s3 --port COM9 --after hard_reset write_mem 0x6000812C 0 0x1`. Comprobado: tras dos lecturas sigue en modo normal.
+- **Medidas de los sensores** (sin mover): blanco → línea 49/48/49 (suma ~146), color `white`/`yellow` (saturación 0.11, al límite);
+  cinta negra → línea 687/702/604 (suma ~1990), color `black`. `LINE_MIN = 300` queda entre ambos. Falta medir la marca azul.
+- **Control por WiFi (decisión del usuario: TCP + supervisor Python, sin ROS; misma estructura cmd/status que el proyecto agv_alvik_microros).**
+  - Firmware `alvik/alvik_wifi_agv/alvik_wifi_agv.ino`: WiFi (credenciales en `arduino_secrets.h`, fuera de git; plantilla `.example`), servidor
+    TCP en el puerto 5000 y mDNS `alvik.local`. Órdenes `PING, STATUS, FOLLOW, MOVE <cm>, TURN <deg>, ROTATE_180, SPEED <rpm>, STOP`; respuestas
+    `ACK <orden>`, `DETECTED BLUE`, `<orden> COMPLETE`, `IDLE`, `STOPPED <motivo>`, `ERROR`, `HB` cada 1 s. Seguridad: LINE_LOST en FOLLOW y MOVE
+    hacia delante, LIFTED, TIMEOUT y NO_LINK (sin mensajes del PC 3 s o conexión caída). FOLLOW arrancando sobre el azul ignora la marca hasta salir.
+    Azul por HSV (no por la etiqueta de la librería). Compila; aún no subido.
+  - Supervisor `alvik/supervisor.py` (solo biblioteca estándar): una orden cada vez, espera la confirmación, PING cada 1 s, STOP con Ctrl-C,
+    registro CSV con hora UTC del PC en `alvik/logs/` (fuera de git). Probado contra un robot simulado (secuencia correcta y parada ante `STOPPED`).
+  - Red: el PC estaba en eduroam (WPA2-Enterprise, 5 GHz, no apta). El usuario indica la red **ISECapstone** (2,4 GHz, WPA2-Personal, señal 89 %).
+    El PC también tiene que conectarse a ISECapstone para hablar con el robot.
+- **Firmware WiFi subido** (credenciales escritas por el usuario). El Alvik entra en ISECapstone con IP 192.168.0.240 (PC 192.168.0.193);
+  `supervisor.py status` responde por `alvik.local` y por IP (READY, STATUS, HB, PONG; ping 35–91 ms). Batería 99 %. Sin mover el robot todavía.
+- El usuario confirma que `supervisor.py follow` **funciona muy bien** (avanza por la cinta y para en el azul).
+- **Ruta de 4 marcas azules con avance manual** (pedido por el usuario). Firmware v2: `FOLLOW [cm]` ignora el azul durante los primeros cm
+  (por defecto 3 cm, medidos con la posición de las ruedas) para poder arrancar encima de una marca (antes salía y volvía a parar en la misma);
+  velocidad 15 → 25 RPM con la ganancia proporcional a la velocidad (KP = 1.33·RPM). Supervisor: `ruta` (`--marks 4 --start 1`): ENTER avanza
+  a la siguiente marca; en la marca 4 y al volver a la 1 hace `ROTATE_180` solo; `s` para, `e` estado, `p N` fija la marca. Si falla el giro, el
+  siguiente ENTER lo reintenta (fallo encontrado y corregido con el robot simulado: el contador seguía sumando). Subido y comprobado por WiFi
+  (`rpm=25 ignore_cm=3.0`); pendiente la prueba real de la ruta.
+- **Primera prueba de la ruta: se paraba en todas las marcas con `LINE_LOST`** (no `DETECTED BLUE`). Diagnóstico: las marcas (2–3 cm, dato del
+  usuario) reflejan el IR de los sensores de línea como blanco (parado sobre una marca: suma 199, blanco ~146) y esos sensores pisan la marca antes
+  que el sensor de color, así que frenaba antes de ver el azul (la medida anterior de 1880 era con el sensor de color sobre la marca y los de línea
+  ya fuera). **Firmware v3:** si la línea desaparece de golpe yendo centrado (|e| ≤ 0.5), cruza recto a 15 RPM un máximo de 4 cm buscando el azul
+  (`DETECTED BLUE`) o la línea (sigue); si no, `LINE_LOST`. Si iba desviado, frena al instante como antes. FOLLOW puede arrancar sobre una marca.
+  Cada parada que no sea por orden envía antes un `STATUS` con los sensores. Mensajes `INFO` con los cm cruzados para ajustar. Subido. **El usuario confirma que la ruta funciona bien con v3.**
+- **Registro por marca** (pedido por el usuario): `supervisor.py ruta` guarda en `alvik/logs/ruta_<fecha_hora>.csv` una fila por tramo y por giro
+  (hora UTC del PC de salida y llegada, duración, desde→hasta, sentido, resultado/motivo, cm cruzados recto sobre la marca, HSV y sensores de
+  línea parado sobre la marca de llegada, batería) y al salir imprime un resumen (tiempos por tramo, cruces, rango de tono, fallos, giros).
+  Nuevo modo automático `--auto N` (N vueltas 1→4→1, pausa `--pause` s en cada marca, se detiene al primer fallo). Firmware sin cambios.
+  Probado contra el robot simulado (6 tramos + 2 giros, CSV y resumen correctos).
+- **Prueba de 10 vueltas automáticas (19:05–19:13 local, `alvik/logs/ruta_20261129_000504.csv`): 60/60 tramos y 20/20 giros sin fallos.**
+  - Tiempos medios: 1→2 6.47 s, 2→3 5.10, 3→4 6.15, 4→3 4.59, 3→2 5.17, 2→1 7.74 (desviación 0.05–0.13 s; 1→2 0.46 s por el primer tramo,
+    7.84 s, que salió de la colocación a mano). Giro 180 medio 2.17 s. Una vuelta 1→4→1: ~35 s de marcha + ~4.3 s de giros.
+  - Los tramos que salen de un extremo son más cortos que los de llegada (4→3 −1.6 s frente a 3→4; 1→2 −1.3 s frente a 2→1): al girar 180 sobre
+    el eje de las ruedas, los sensores delanteros quedan unos centímetros más adelantados en el nuevo sentido. Es sistemático, no un fallo.
+  - Cruce recto sobre la marca: 40/60 tramos, 0.6–1.8 cm (límite 4 cm). En la marca 3 nunca hizo falta (los sensores de línea siguen viendo negro).
+  - Color parado sobre la marca: H 206–240, S ≥ 0.82, **V 0.04–0.10 (11 lecturas en 0.04, justo en el umbral `BLUE_V_MIN`)**; azul confirmado 60/60.
+    El margen de V es escaso: el negro da V = 0.00, así que se puede bajar `BLUE_V_MIN` a 0.02 (y abrir H a 195–265) sin riesgo de confundirlo.
+  - Batería 97 → 96 %.
+- **Firmware v4:** margen del azul ampliado a H 195–265, S ≥ 0.5, **V ≥ 0.02** (antes H 200–260, V ≥ 0.04). `STATUS` muestra `blue_v_min`.
+  Subido y comprobado por WiFi (`blue_v_min=0.02`; sobre blanco `blue=0`). Pendiente: repetir las 10 vueltas.
+- **10 vueltas con v4 (19:20–19:29, `ruta_20261129_002059.csv`): otra vez 60/60 tramos y 20/20 giros sin fallos.** Tiempos casi iguales
+  (1→2 6.35 s, 2→3 5.07, 3→4 6.17, 4→3 4.54, 3→2 5.08, 2→1 7.80; giro 2.15 s; marcha total 350 s frente a 352 s). Cruce recto 0.4–1.4 cm.
+  **Pero el brillo del azul bajó:** V media 0.062 → 0.039; 26/60 llegadas con V < 0.04 (con el umbral de v3 habrían quedado fuera, así que la
+  ampliación era necesaria) y 8/60 justo en 0.02, el nuevo umbral. H = 240.0 exacto en 27/60 (posible recorte de la normalización del sensor).
+  Conclusión: el brillo V no es fiable para distinguir el azul (depende de la luz); lo que separa de verdad es la saturación (azul ≥ 0.82,
+  negro 0.00, blanco 0.11). Propuesta: calibrar el sensor de color sobre el blanco y el negro de la mesa (`color_calibration` de la librería)
+  y volver a medir antes de tocar más umbrales.
+- El usuario aclara que **hay varios tipos de azul** en las marcas (explica la variación de H 206–240 y de V entre marcas) y que, como funciona,
+  se deja así: **no se calibra el sensor de color por ahora**. Umbrales v4 (H 195–265, S ≥ 0.5, V ≥ 0.02).
+- **Flujo definitivo de la línea** (descrito por el usuario): M1 carga manual → para en M2 → IR de proximidad antes de la barrera la abre
+  (servo, se lee el ángulo) → pasa M3 sin parar → para en M4: cámara detecta el color, el myCobot recoge y clasifica → giro 180 → para en M3,
+  otro IR abre la barrera → vuelta. Los IR abren y cierran la barrera. Pulsadores descartados como sensores (un pulsador que pulsa una persona
+  es mando de operador, no sensor de proceso). Añadido como sección 0 de `docs/plan_scada.md`, con 7 preguntas abiertas.
+- Cierre de la barrera (decisión del usuario): **la cierra el IR del otro lado** al detectar el Alvik ya cruzado (ida: abre IR-A, cierra IR-B;
+  vuelta: abre IR-B, cierra IR-A). Actualizado en `docs/plan_scada.md`.
+- Respuestas del usuario sobre el flujo: barrera, IR, semáforo (rojo cerrada / amarillo abriendo / verde abierta) y pulsador "hay pieza" en el
+  **mismo Arduino UNO R4 del vacío**; a la vuelta no para en M2 (paradas: ida M2 y M4, vuelta M3 y M1); el Alvik sigue solo cuando el ángulo
+  confirma la barrera abierta; cámara por USB al PC. Propuesta de pines y avisos en `docs/plan_scada.md` (un servo normal no devuelve su ángulo;
+  fuente aparte para el servo; firmware sin bloqueos; lógica de la barrera en el propio Arduino).
+- Hardware del cruce (dato del usuario): IR **E18-D80NK** (5 V; marrón +5 V, azul GND, negro salida NPN → `INPUT_PULLUP`, LOW = detecta; alcance
+  3–80 cm ajustable) y micro servo **SG90** (marrón GND, rojo +5 V, amarillo señal; sin realimentación de posición). Pendiente: cómo leer el ángulo real.
+- **Ángulo de la barrera: ángulo ordenado con `servo.read()`** (decisión del usuario; no se mide la posición real). **Sensores del proyecto:** cámara,
+  articulaciones del myCobot, los dos IR E18-D80NK y el color del Alvik. Actualizado `docs/plan_scada.md`.
+- **Firmware `arduino/line_controller/line_controller.ino`** (vacío + barrera + semáforo + pulsador en el UNO R4 WiFi): sin bloqueos (millis),
+  `p/r/o` compatibles, `STATUS/BOPEN/BCLOSE`, eventos de IR, barrera y pulsador. Barrera con servo a 1°/10 ms (0→90° en ~0.9 s, fase amarilla),
+  abierta = ángulo ordenado en 90° + 250 ms; cierre por el IR del otro lado cuando deja de ver el Alvik 300 ms; reapertura si un IR detecta
+  mientras se cierra. Compila (57.8 kB). No subido: el Arduino no estaba conectado. Conexiones y protocolo en `arduino/README.md`.
+- **Esquema de conexiones** `docs/img/conexiones_line_controller.svg` (+ `.png` renderizado con Edge headless): pin, color de cable, componente, alimentación (+5V Arduino / +5V externa / GND) y función de cada elemento de `line_controller.ino`. Enlazado en `arduino/README.md`.
+- **Esquema: pulsador de 4 patas.** Añadido símbolo y nota: las patas están unidas por parejas; se usan dos en diagonal (D2 y GND), las otras libres.
+- **Alimentación: una sola fuente externa de 5 V** para servo, IR y vacío (decisión del usuario). Esquema y `arduino/README.md` actualizados: IR con marrón a +5 V externa, GND común con el Arduino, +5 V externo sin unir al pin 5V del Arduino, fuente ≥ 2 A, condensadores 470–1000 µF junto al servo y 100 µF junto a los IR (evitar falsas detecciones por caídas de tensión al arrancar bomba/servo; el firmware ya filtra cambios < 50 ms).
+- **`line_controller.ino` adaptado para la primera prueba sin LEDs ni condensadores** (compila, 59.1 kB; sin subir: Arduino no conectado):
+  - Evento `LIGHT R|Y|G` en cada cambio del semáforo, para verlo en el PC sin LEDs (las salidas D6-D8 sin nada conectado no molestan).
+  - Contadores `glitch_a`/`glitch_b` en `STATUS` (+ orden `ZERO`): pulsos de los IR más cortos que el antirrebote de 50 ms. Sirven para ver,
+    sin condensadores, si la fuente externa cae al arrancar bomba o servo.
+  - **Corrección de un fallo latente:** en la librería Servo del R4, `read()` devuelve casi siempre un grado menos que `write()` (guarda
+    microsegundos y convierte con división entera; solo 0/45/90/135/180 son exactos, comprobado en los 181 ángulos). Con un ángulo distinto
+    de 0/90 la barrera se habría quedado en OPENING para siempre. Ahora se compara `servo.read()` con `read_of(objetivo)`, el valor que
+    la librería devuelve para ese ángulo. Se sigue usando el ángulo ordenado, como se decidió.
+  - Orden `ANGLES <cerrada> <abierta>` para ajustar los ángulos al montar la barrera sin volver a subir el programa (solo con la barrera
+    cerrada, no se guardan al reiniciar).
+  - Al arrancar, `LIGHT R` se manda después de `READY` (Serial se abre antes de usar el semáforo).
+- **`arduino/tools/line_console.ps1`**: consola de pruebas: muestra los mensajes del Arduino con hora y color, deja escribir órdenes
+  (`p/r/o` como letra suelta, el resto con salto de línea), guarda `arduino/logs/line_<fecha_hora>.log` y al salir manda `o`.
+  Probada solo la apertura con un puerto inexistente (mensaje de error correcto); falta probarla con el Arduino.
+- Procedimiento de la primera prueba en `arduino/README.md`.
+
+### 2026-11-29 — Primera prueba del recorrido completo sin pick and place
+- **Petición del usuario:** probar solo el recorrido (sin el myCobot). La barrera se abre nada más detectar el IR, pero la orden de
+  avanzar al Alvik llega **5 s después de la detección** del IR (y con la barrera abierta por ángulo ordenado).
+- **Firmware del Alvik: `FOLLOW [cm] [n]`.** Cruza sin parar las `n` primeras marcas azules (aviso `PASSED BLUE k`) y para en la
+  siguiente; tras cruzar una marca vuelve a ignorar el azul `BLUE_IGNORE_CM` (3 cm) para no contarla dos veces. `FOLLOW` y
+  `FOLLOW <cm>` siguen igual, así que `supervisor.py ruta` no cambia. Así se hacen las paradas selectivas del flujo (M3 a la ida, M2 a
+  la vuelta) sin pararse ni un instante. Compila (789.7 kB); **sin subir** (hay que conectar el Alvik por USB).
+- **`orquestador/recorrido.py`** (solo biblioteca estándar; el puerto serie del Arduino con la API de Windows por ctypes, porque en
+  este PC hay instalado otro paquete llamado `serial` que no es pyserial y choca con él). Reutiliza la clase `Alvik` de `supervisor.py`.
+  Pasos: pulsador o ENTER en M1 → `FOLLOW` a M2 → espera `BARRIER OPENING by=A` (el Arduino abre al detectar) + `BARRIER OPEN` y
+  avanza a los `--espera-ir` s (5) contados desde la detección → `FOLLOW 3 1` hasta M4 (comprueba 1 `PASSED BLUE`) → comprueba
+  `BARRIER CLOSED` → pausa `--pausa-m4` → `ROTATE_180` → `FOLLOW` a M3 → misma espera con IR-B → `FOLLOW 3 1` hasta M1 →
+  `ROTATE_180`. Si el IR no detecta en `--timeout-ir` s (20), la barrera no abre en 10 s, empieza a cerrarse durante la espera o el
+  Alvik para por su cuenta: STOP y fin. Antes de empezar exige `STATUS` con `barrier=CLOSED`.
+  Registro `orquestador/logs/recorrido_<fecha_hora>.csv` (ignorado por git) y resumen de tiempos (tramos, giros, espera tras el IR).
+- **Probado con simuladores** del Alvik y del Arduino (TCP, `--com tcp:host:puerto`): 2 vueltas completas con espera de 2 s
+  (avance a 2.01 s del IR en las 4 barreras) y el caso de fallo (IR-B no detecta → STOP y aborta). Falta la prueba real.
+- Primera versión del cierre: comprobaba `BARRIER CLOSED` 0.1 s después de llegar y daba un aviso falso; ahora espera hasta 5 s
+  (cierre = 300 ms sin ver el Alvik + ~1.2 s de movimiento).
+- **Subidos los dos firmwares (2026-11-29 01:15).** `line_controller` al UNO R4 (COM8): `?`, `STATUS` y `o` responden
+  (`barrier=CLOSED angle=0 ira=0 irb=0 light=R pump=0 valve=0 glitch_a=0 glitch_b=0`, `OFF`), sin accionar bomba ni barrera.
+  `alvik_wifi_agv` con `FOLLOW [cm] [n]` al Alvik por DFU (COM10): responde por WiFi en 192.168.0.240, `state=IDLE`. Batería al **25 %**
+  y fuera de la cinta (`line=47,46,48`) en el momento de la comprobación. El cruce de marcas sin parar aún no se ha probado en la mesa.
+- **Servo SG90 roto:** no se movía aunque el Arduino mandaba bien las órdenes (`BARRIER OPEN angle=90`). El usuario lo cambió y ya funciona.
+  IR comprobados a mano con `line_console.ps1`: abre por IR-A en 1.1 s y cierra por IR-B 0.34 s después de dejar de ver la mano.
+- **Prueba real del recorrido completo sin pick and place: 2/2 vueltas correctas** (batería del Alvik al 27 %, sin LEDs ni condensadores).
+  Logs `orquestador/logs/recorrido_20261129_012820.csv` y `recorrido_20261129_013010.csv`.
+
+  | | vuelta 1 | vuelta 2 |
+  |---|---|---|
+  | M1 → M2 | 7.73 s | 6.19 s |
+  | M2 → M4 (cruza M3, `PASSED BLUE 1`) | 11.10 s | 11.17 s |
+  | giro en M4 | 2.24 s | 2.23 s |
+  | M4 → M3 | 4.49 s | 4.53 s |
+  | M3 → M1 (cruza M2, `PASSED BLUE 1`) | 12.72 s | 12.73 s |
+  | giro en M1 | 2.14 s | 2.14 s |
+  | orden de avanzar tras el IR (objetivo 5 s) | 5.01 / 5.02 s | 5.01 / 5.03 s |
+  | vuelta completa (con 3 s en M4 y las dos esperas) | 58.6 s | 54.2 s |
+
+  - El IR detecta al Alvik antes de que pare: IR-A 0.7 s antes de la parada en M2, IR-B 1.4 s antes de la de M3. Por eso la espera
+    real parado es de unos 4.3 s en M2 y 3.6 s en M3 (los 5 s cuentan desde la detección, como pidió el usuario).
+  - Barrera abierta 1.2 s después del IR; cerrada en las 4 pasadas antes de que el Alvik llegara a la siguiente parada.
+  - Cruce de marcas sin parar correcto en los 4 casos. Al salir de M3 y de M2 recorre 0.7-2.0 cm recto sobre la marca (coasting).
+  - `STATUS` inicial con `glitch_a=2 glitch_b=6`: acumulados desde el arranque del Arduino, durante las pruebas a mano y el cambio
+    del servo; no prueban que la fuente caiga. Pendiente: `ZERO` y repetir para medirlo limpio.
+  - En la vuelta 2 hubo un `BUTTON PIECE` 1 s antes de que el orquestador empezara a esperar la pieza; se ignoró (solo cuenta lo
+    pulsado después de `ESPERA PIEZA`) y el usuario volvió a pulsar.
+
+### 2026-11-29 — Pick sobre el Alvik en M4 y recorrido con pick and place
+- **Alvik a M4 para enseñar:** opción `--llevar-m4` en `orquestador/recorrido.py` (abre la barrera, `FOLLOW 3 2`, la cierra).
+  Primer intento: paró a los 6.4 s sobre una marca azul sin pasar IR-B, es decir, no llegó a M4 (de M1 a M4 tarda ~17 s). Causa probable,
+  sin confirmar: contó dos veces la misma marca (la de salida y/o M2) al cruzar marcas. El usuario lo llevó a M4 a mano.
+  La barrera estaba abierta al empezar (`closer=B`): `--llevar-m4` acepta ahora la barrera ya abierta.
+- **Decisión del usuario:** los movimientos del Alvik y del brazo los lanza el usuario; yo doy los comandos (las lecturas sin
+  movimiento, como STATUS, sí las hago).
+- **Poses de pick sobre el Alvik** grabadas por el usuario con `teach_record.ps1` (`robot/taught/teach_20261129_060549.json`, copiado
+  de la Pi): `pick_approach_hi` (z 216 mm), `pick_approach` (z 148 mm), `pick` (z 136 mm). En `robot/poses.json` con **J6 = 0**
+  (enseñado -26.71), como las anteriores. `home` y las de place (preplace) **sin cambios**, como pidió el usuario. Las de la mesa del
+  2026-11-22 quedan en `_pick_mesa_2026-11-22`. Copiado a la Pi (`~/scada/poses.json`; copia anterior en `poses_backup_20261129.json`).
+  `_pick_approach_hi_info` borrado: la nueva `pick_approach_hi` es una pose alta real, no `pick_approach` con J4 + 15.
+- **Secuencia de pick nueva** (bajada y subida pasando por las tres poses, para no rozar el Alvik con un movimiento articular directo):
+  `home:15 pick_approach_hi:15 pick_approach:10 pick:10:c` → `p` → succión 1.5 s →
+  `pick_approach:10 pick_approach_hi:10 place_<c>_approach:15 place_<c>:10` → `r` → 1 s → `place_<c>_approach:10 home:15`.
+  Igual en `arduino/tools/pick_pc.ps1`.
+- **`recorrido.py --pick`:** en M4 hace el pick and place (clase `Arm`: una sesión SSH con `arm_server.py`; vacío `p/r/o` por el
+  mismo puerto del Arduino de la línea, esperando `PICK/RELEASE/OFF`). Color por vuelta con `--colores` (por defecto `red,green`,
+  a falta de cámara). Al empezar y al terminar manda `o`. Si el brazo responde `ERR` o no responde en 90 s: STOP al Alvik y fin.
+  Probado con simuladores (2 vueltas, rojo y verde) y apertura real de la sesión del brazo (READY/BYE, sin mover). Falta la prueba real.
+- **`pick` vuelto a grabar** por el usuario (solo esa pose): `[-7.03, -56.51, -42.27, 17.49, 2.1, 0.0]` (J6 enseñado -4.39 → 0),
+  coordenadas x 258.4, y -94.0, **z 143.7 mm** (`robot/taught/teach_20261129_061514.json`). Actualizado en el repo y en la Pi.
+  **Aviso:** `pick_approach` (x 240.9, y -94.2, z 147.6) queda solo **4 mm por encima** de `pick` y desplazada 17.5 mm en x, así
+  que la bajada final es casi horizontal y podría empujar la pieza. Pendiente de decidir con el usuario si se vuelve a grabar
+  `pick_approach` en vertical sobre `pick`.
+- **Pick sin `pick_approach` ni compensación de J4** (petición del usuario, para probar): bajada `home:15 pick_approach_hi:15 pick:10`,
+  subida `pick_approach_hi:10 place_<c>_approach:15 place_<c>:10` (y sin color `pick_approach_hi:10 home:15`). En `recorrido.py` y en
+  `pick_pc.ps1`. `pick_approach` se queda en `poses.json` pero no se usa. Sin `:c`, `arm_server` admite en J4 hasta 7° de error
+  (`MAX_ERR_J4_RAW_DEG`) y el error sistemático medido de J4 llegaba a -4.6°: la altura real de la ventosa puede variar unos mm.
+- **Ruido en los IR:** al lanzar el recorrido con pick, `STATUS` daba `barrier=OPEN closer=A glitch_a=27161 glitch_b=24120`
+  (a la 01:28 eran 2 y 6). Es decir, miles de pulsos cortos descartados en los dos IR y, al menos uno lo bastante largo (> 50 ms) para
+  abrir la barrera solo (`closer=A`: la abrió IR-B). Sospechas, sin confirmar: la bomba (pruebas de pick) o el servo aguantando la
+  barrera abierta en 90° desde las 01:37, metiendo ruido en la fuente externa compartida por servo, IR y vacío sin condensadores.
+  Propuesta: medir con `ZERO` + `STATUS` en reposo, con la barrera abierta y con la bomba encendida; si sube, alimentar los IR desde el
+  5V del Arduino (como el esquema original) y/o poner los condensadores.
+- `recorrido.py`: si la barrera está abierta al empezar y ningún IR detecta nada, manda `BCLOSE` y espera `BARRIER CLOSED` (antes
+  se paraba pidiendo cerrarla a mano).
+- **IR otra vez al 5V del Arduino** (cambiado por el usuario tras el ruido: miles de detecciones falsas y una apertura sola de la barrera con los IR en la fuente externa compartida con bomba y servo). Esquema (SVG/PNG) y `arduino/README.md` actualizados. Falta medir con `ZERO` + bomba encendida que el ruido ha desaparecido.
+- **Tres mejoras pedidas por el usuario:**
+  1. **El Alvik sale de M4 en cuanto el brazo sube con la pieza a `pick_approach_hi`** (la siguiente pose conocida tras el pick,
+     fuera del Alvik). El resto del pick (contenedor, soltar y volver a home) sigue en otro hilo mientras el Alvik gira y vuelve. Antes
+     de terminar la vuelta (y antes de apagar el vacío al salir) se espera a que el brazo acabe; si falla, se informa al final de la vuelta.
+     Resumen nuevo: tiempo que el Alvik está parado en M4 por el pick.
+  2. **Espera tras el IR: 3 s** (antes 5) por defecto en `--espera-ir`.
+  3. **Cierre de la barrera 1 s después de que el IR de cierre detecte el Alvik** (`CLOSE_DELAY_MS`), sin esperar a que deje de verlo
+     (antes: 300 ms después de dejar de verlo). Como el IR de cierre sigue viendo el Alvik mientras la barrera baja, la reapertura de
+     seguridad durante el cierre ahora solo la dispara el IR del lado de apertura (con `BCLOSE` manual, cualquiera). Tras una reapertura
+     vuelve a esperar a que el IR de cierre detecte. **Riesgo a vigilar:** si el Alvik aún está bajo la barrera 1 s después de pasar
+     por delante del IR de cierre, la barrera baja sobre él (depende de la distancia barrera–IR y de la velocidad).
+  Compila (59.1 kB). Probado en simulador (el Alvik gira 2.7 s después de empezar el pick, mientras el brazo deja la pieza).
+  **Sin subir:** COM8 ocupado ("No device found on COM8"), seguramente por la consola o el recorrido abiertos.
+- **Firmware con cierre a 1 s subido** por el usuario (`arduino-cli` con la ruta completa: su PowerShell no lo tenía en el PATH).
+- **Prueba real: 2 ciclos completos con pick and place, 2/2 correctos** (rojo y verde, esperando el pulsador en M1 en cada ciclo;
+  batería del Alvik al 21 % al empezar). Log `orquestador/logs/recorrido_20261129_022608.csv`.
+
+  | | media (2 ciclos) |
+  |---|---|
+  | M1 → M2 | 7.0 s (6.2 / 7.8) |
+  | M2 → M4 (cruza M3) | 11.1 s |
+  | Alvik parado en M4 por el pick (hasta brazo en `pick_approach_hi` con la pieza) | 11.2 s |
+  | pick and place completo (hasta brazo en home) | 24.9 s |
+  | giro en M4 / en M1 | 2.1 s / 2.1 s |
+  | M4 → M3 | 4.5 s |
+  | M3 → M1 (cruza M2) | 12.8 s |
+  | orden de avanzar tras el IR (objetivo 3 s) | 3.04 s (4 barreras) |
+  | ciclo completo desde el pulsador | 58.2 s |
+
+  - El Alvik sale de M4 13.7 s antes de que el brazo termine (el brazo deja la pieza y vuelve a home mientras el Alvik vuelve).
+  - Cierre: `BARRIER CLOSING` ~1.03 s después de que el IR de cierre detecta, en las 4 pasadas; el usuario confirma que funciona.
+  - Errores del brazo dentro de los límites: máximo J2 -3.25° en `pick_approach_hi` con la pieza y J4 -4.04° en `place_red`.
+  - `STATUS` inicial `glitch_a=0 glitch_b=0`, pero los contadores se pusieron a cero al subir el firmware: no confirma por sí solo que
+    el ruido se haya ido con los IR en el 5V del Arduino; en los 2 ciclos no hubo aperturas falsas.
+  - Tiempo en M4 (11.2 s): home 0.9 + `pick_approach_hi` 2.9 + `pick` 2.9 + succión 1.5 + subida 2.9. Posible mejora: dejar el brazo
+    esperando en `pick_approach_hi` mientras el Alvik llega a M4 (ahorraría ~3.8 s por ciclo).

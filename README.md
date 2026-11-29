@@ -32,3 +32,15 @@ Get-Content robot\tests\j4_trace.py | ssh -i $env:USERPROFILE\.ssh\mycobot_ed255
 ```
 
 Cualquier script que mueva el brazo se lanza solo con el espacio de trabajo despejado y velocidad baja (≤ 20–30).
+
+## Prueba del recorrido (Alvik + barrera, sin pick and place)
+
+```powershell
+python orquestador/recorrido.py --vueltas 1
+```
+
+Necesita el Arduino de la línea por USB (`--com COM8`, firmware `arduino/line_controller`) y el Alvik en la WiFi (`--host alvik.local`,
+firmware `alvik/alvik_wifi_agv`). El Alvik empieza parado en M1 mirando a M2. Espera el pulsador "hay pieza" (o ENTER), va a M2,
+espera a que IR-A abra la barrera y avanza `--espera-ir` s (3) después de la detección; cruza M3 sin parar hasta M4, pausa
+`--pausa-m4` s, gira, para en M3 (IR-B, misma espera), cruza M2 sin parar hasta M1 y gira. Si algo falla manda STOP al Alvik.
+Registro en `orquestador/logs/recorrido_<fecha_hora>.csv` y resumen de tiempos al final.
