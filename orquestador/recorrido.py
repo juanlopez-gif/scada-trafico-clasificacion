@@ -40,6 +40,7 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'alvik'))
 from supervisor import Alvik  # noqa: E402  (misma clase que usa alvik/supervisor.py)
+from hmi_server import HmiServer  # noqa: E402
 
 
 def stamp():
@@ -251,6 +252,7 @@ class Journal:
         self.lap = 0
         self.lock = threading.Lock()
         self.rows = []
+        self.pub = None                  # HMI: recibe cada fila en directo
 
     def add(self, fuente, evento, detalle='', duracion=None, show=True):
         row = {'hora': datetime.now().isoformat(timespec='milliseconds'), 'vuelta': self.lap, 'fuente': fuente,
@@ -259,6 +261,8 @@ class Journal:
             self.w.writerow(row)
             self.f.flush()
             self.rows.append(row)
+        if self.pub:
+            self.pub(row)
         if show:
             d = '' if duracion is None else f'  ({duracion:.1f} s)'
             print(f'{stamp()}  [{fuente}] {evento} {detalle}{d}', flush=True)
@@ -481,6 +485,8 @@ def main():
     ap.add_argument('--succion', type=float, default=1.5, help='segundos de succion antes de levantar la pieza')
     ap.add_argument('--espera-suelta', dest='espera_suelta', type=float, default=1.0)
     ap.add_argument('--arm-cmd', dest='arm_cmd', help=argparse.SUPPRESS)       # pruebas: brazo simulado
+    ap.add_argument('--hmi-puerto', dest='hmi_puerto', type=int, default=8080, help='puerto de la HMI web (localhost)')
+    ap.add_argument('--sin-hmi', dest='sin_hmi', action='store_true', help='no arrancar la HMI web')
     ap.add_argument('--llevar-m4', dest='llevar_m4', action='store_true',
                     help='solo llevar el Alvik de M1 a M4 (barrera abierta a mano) y dejarlo parado, para enseñar el pick')
     a = ap.parse_args()
@@ -490,6 +496,14 @@ def main():
 
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     j = Journal(os.path.join(HERE, 'logs', f'recorrido_{ts}.csv'))
+    if not a.sin_hmi:
+        try:
+            hmi = HmiServer(a.hmi_puerto, {'vueltas': a.vueltas, 'pick': a.pick, 'colores': a.colores,
+                                          'espera_ir': a.espera_ir, 'registro': os.path.basename(j.path)})
+            j.pub = hmi.publish
+            print(f'HMI en directo: {hmi.url}  (abrela en el navegador)', flush=True)
+        except OSError as e:
+            print(f'No se pudo arrancar la HMI en el puerto {a.hmi_puerto} ({e}); sigo sin ella.', flush=True)
 
     if a.com.startswith('tcp:'):
         _, h, p = a.com.split(':')

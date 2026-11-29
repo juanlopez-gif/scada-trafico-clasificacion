@@ -44,3 +44,15 @@ firmware `alvik/alvik_wifi_agv`). El Alvik empieza parado en M1 mirando a M2. Es
 espera a que IR-A abra la barrera y avanza `--espera-ir` s (3) después de la detección; cruza M3 sin parar hasta M4, pausa
 `--pausa-m4` s, gira, para en M3 (IR-B, misma espera), cruza M2 sin parar hasta M1 y gira. Si algo falla manda STOP al Alvik.
 Registro en `orquestador/logs/recorrido_<fecha_hora>.csv` y resumen de tiempos al final.
+
+## HMI (simulación y directo)
+
+`hmi/linea.html` dibuja la línea animada (Alvik, marcas, barrera, semáforo, IR, brazo, vacío, contenedores), el estado de cada
+equipo, los KPI de la sesión y la lista de eventos.
+
+- **En directo:** `recorrido.py` arranca la HMI solo; abre http://localhost:8080 mientras corre. Recibe los eventos reales
+  (los mismos que el CSV del recorrido) y se pone al día si la abres a mitad. Opciones: `--hmi-puerto`, `--sin-hmi`.
+- **Simulación:** abre `hmi/linea.html` con doble clic (o la dirección anterior sin orquestador). Reproduce el ciclo con los
+  tiempos medidos el 2026-11-29 (`orquestador/logs/recorrido_20261129_022608.csv`): Iniciar, pausa, velocidad, pieza manual o
+  automática y colores.
+- Simulador de pruebas sin hardware: `orquestador/sim/` (ver su README).

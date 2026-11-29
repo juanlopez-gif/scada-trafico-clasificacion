@@ -360,3 +360,25 @@
     esperando en `pick_approach_hi` mientras el Alvik llega a M4 (ahorraría ~3.8 s por ciclo).
 - `recorrido.py` fallaba al arrancar con `getaddrinfo failed`: Windows no resolvió `alvik.local` (mDNS), aunque el Alvik respondía
   por su IP. Ahora, si el nombre no conecta, prueba con `ALVIK_IP = 192.168.0.240`. Alvik al 20 % de batería.
+- **Estado de montaje (informado por el usuario, 2026-11-29):** el temblor del servo con la bomba en marcha **ya está arreglado**
+  (no detalló el cambio); **no se pondrán condensadores** (decisión del usuario: el esquema los deja como recomendación, no se montan);
+  el Alvik está cargando. Pendiente de montaje: solo los LEDs del semáforo.
+
+### 2026-11-29 — HMI web: simulación y directo
+- **Petición del usuario:** una simulación en HTML de la línea que use datos reales cuando el sistema está en marcha.
+- **`hmi/linea.html`** (un solo archivo, sin librerías externas): esquema SVG animado (Alvik entre M1–M4 con su sentido, barrera
+  con su ángulo, semáforo, haces de los IR, brazo en vista superior con sus poses, vacío, pieza y contenedores rojo/verde),
+  paneles de estado, KPI (ciclos, tiempo medio de ciclo, espera en el cruce, Alvik parado en M4, pick completo, piezas por color;
+  clasificación correcta pendiente de la cámara) y eventos. Los mismos eventos (fuente, evento, detalle, duración) alimentan los
+  dos modos, así que se dibuja igual en simulación y en directo.
+  - Directo: Server-Sent Events desde el orquestador. El Alvik se anima entre marcas con la duración media de cada tramo y se
+    ajusta al llegar (`LLEGA`); el brazo, con la duración media de cada pose al recibir el `move`, y se ajusta con cada `STEP`.
+  - Simulación: reproduce el ciclo con los tiempos medidos en la prueba real de 2 ciclos (incluye el brazo dejando la pieza
+    mientras el Alvik vuelve). Velocidad 1–8×, pausa, pieza manual o automática, colores.
+- **`orquestador/hmi_server.py`** (biblioteca estándar): sirve la página y `/events` en `127.0.0.1:8080` (solo este PC); envía el
+  historial de la sesión al conectarse. `recorrido.py` publica cada fila del registro (`Journal.pub`); `--hmi-puerto`, `--sin-hmi`.
+- **Simulador de pruebas guardado en el repo:** `orquestador/sim/sim_linea.py` (Alvik + Arduino por TCP) y `brazo_simulado.py`.
+- Probado: simulación en el navegador (un ciclo completo, pieza al contenedor rojo) y directo con el orquestador contra los
+  simuladores (2 ciclos, rojo y verde; la página se puso al día al abrirla a mitad y quedó en "desconectado" con el último estado).
+  Corregidos tras la prueba: el dibujo se recortaba en pantallas estrechas y los controles de simulación salían también en directo.
+  Falta verla con la línea real.
