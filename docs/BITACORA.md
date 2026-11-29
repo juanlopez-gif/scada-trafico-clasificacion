@@ -358,3 +358,5 @@
     el ruido se haya ido con los IR en el 5V del Arduino; en los 2 ciclos no hubo aperturas falsas.
   - Tiempo en M4 (11.2 s): home 0.9 + `pick_approach_hi` 2.9 + `pick` 2.9 + succión 1.5 + subida 2.9. Posible mejora: dejar el brazo
     esperando en `pick_approach_hi` mientras el Alvik llega a M4 (ahorraría ~3.8 s por ciclo).
+- `recorrido.py` fallaba al arrancar con `getaddrinfo failed`: Windows no resolvió `alvik.local` (mDNS), aunque el Alvik respondía
+  por su IP. Ahora, si el nombre no conecta, prueba con `ALVIK_IP = 192.168.0.240`. Alvik al 20 % de batería.

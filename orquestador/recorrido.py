@@ -174,6 +174,9 @@ class Line:
         self.link.close()
 
 
+ALVIK_IP = '192.168.0.240'          # IP del Alvik en la red ISECapstone (la da el robot por USB al arrancar)
+
+
 # ---------------------------------------------------------------- brazo (myCobot) por una sesion SSH
 ARM_SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-i', os.path.join(os.path.expanduser('~'), '.ssh', 'mycobot_ed25519'),
            'pi@fe80::dd9d:a398:6441:a5f8%7', 'cd ~/scada && python3 -u arm_server.py']
@@ -521,7 +524,14 @@ def main():
             if arm:
                 arm.close()
             line.close(); j.close(); return 1
-    robot = Alvik(a.host, a.port, os.path.join(HERE, '..', 'alvik', 'logs', f'agv_{datetime.now():%Y%m%d}.csv'))
+    agv_log = os.path.join(HERE, '..', 'alvik', 'logs', f'agv_{datetime.now():%Y%m%d}.csv')
+    try:
+        robot = Alvik(a.host, a.port, agv_log)
+    except OSError as e:                              # alvik.local (mDNS) a veces no resuelve en Windows
+        if a.host == ALVIK_IP:
+            raise
+        print(f'No conecta con {a.host} ({e}); pruebo con la IP {ALVIK_IP}.', flush=True)
+        robot = Alvik(ALVIK_IP, a.port, agv_log)
     route = Route(robot, line, j, a, arm)
     if arm:
         print(f'PICK AND PLACE en M4: colores {",".join(a.colores)} (uno por vuelta). Brazo a velocidad 10-15.')
