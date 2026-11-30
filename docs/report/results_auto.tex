@@ -1,0 +1,60 @@
+% Generado por orquestador/results_latex.py el 2026-11-29 20:55 desde data/scada.db (sesiones >= 1). No editar a mano.
+\newcommand{\resultsgenerated}{2026-11-29 20:55}
+\begin{table}[H]\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Sessions stored in the historian and their final KPIs (one row per run of the orchestrator).}\label{tab:sessions}
+\begin{tabular}{@{}rlrrrrrrrr@{}}\toprule
+Session & Start (UTC) & Cycles & Good & Aborted & OEE & Avail. & Perf. & Quality & Accuracy \\\midrule
+2 & 2026-11-30 01:19 & 2 & 2 & 0 & 90.2\,\% & 90.2\,\% & 100.0\,\% & 100.0\,\% & 100.0\,\% \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\caption{Every cycle stored in the \texttt{cycles} table.}\label{tab:cycles}
+\begin{tabular}{@{}rrlllllrrrr@{}}\toprule
+Ses. & Cycle & Result & Declared & Camera & Bin & Grade & Cycle [s] & AGV at M4 [s] & Pick [s] & Camera [s] \\\midrule
+2 & 1 & OK & green & green & green & OK & 55.7 & 11.0 & 24.9 & 0.3 \\
+2 & 2 & OK & red & red & red & OK & 54.2 & 11.1 & 24.6 & 0.4 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{Duration of each step over all completed cycles (seconds): number of samples, mean $\pm$ standard deviation, and range. Leg times come from the \texttt{marks} table, gate times from the Arduino events.}\label{tab:steps}
+\begin{tabular}{@{}lrll@{}}\toprule Step & n & Mean $\pm$ SD [s] & Range [s] \\\midrule
+Full cycle & 2 & 54.92 $\pm$ 1.05 & 54.18--55.67 \\
+Leg M1 $\rightarrow$ M2 & 3 & 7.29 $\pm$ 0.92 & 6.23--7.86 \\
+Leg M2 $\rightarrow$ M4 & 3 & 11.05 $\pm$ 0.03 & 11.01--11.07 \\
+Leg M4 $\rightarrow$ M3 & 2 & 4.36 $\pm$ 0.03 & 4.34--4.38 \\
+Leg M3 $\rightarrow$ M1 & 2 & 12.89 $\pm$ 0.06 & 12.85--12.93 \\
+Gate wait (IR detection to order to move) & 4 & 3.04 $\pm$ 0.01 & 3.03--3.04 \\
+AGV stopped at M4 (arrival to arm clear) & 2 & 11.04 $\pm$ 0.03 & 11.02--11.06 \\
+Pick and place (to arm at home) & 2 & 24.75 $\pm$ 0.23 & 24.59--24.91 \\
+Camera decision & 2 & 0.38 $\pm$ 0.04 & 0.35--0.41 \\
+Gate opening (OPENING to OPEN) & 6 & 1.17 $\pm$ 0.00 & 1.17--1.17 \\
+Gate closing (CLOSING to CLOSED) & 5 & 1.17 $\pm$ 0.00 & 1.17--1.18 \\
+Closing IR detection to CLOSING (target 1 s) & 5 & 1.03 $\pm$ 0.00 & 1.03--1.04 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{Alvik telemetry at each mark (\texttt{marks} table): hue, line-sensor sum and distance from the start of the leg when the mark is confirmed. "stop" = the Alvik stops on the mark, "pass" = it crosses it without stopping.}\label{tab:marks}
+\begin{tabular}{@{}lllrlll@{}}\toprule Dir. & Mark & Type & n & Hue [°] & Line sum & Distance [cm] \\\midrule
+outbound & M2 & stop & 3 & 240.0 $\pm$ 0.0 & 194 $\pm$ 1 & 27.3 $\pm$ 3.7 \\
+outbound & M3 & pass & 3 & 232.1 $\pm$ 6.9 & 978 $\pm$ 72 & 19.3 $\pm$ 0.1 \\
+outbound & M4 & stop & 3 & 234.1 $\pm$ 10.2 & 222 $\pm$ 5 & 42.5 $\pm$ 0.1 \\
+return & M3 & stop & 2 & 210.1 $\pm$ 2.2 & 414 $\pm$ 68 & 16.5 $\pm$ 0.1 \\
+return & M2 & pass & 2 & 240.0 $\pm$ 0.0 & 220 $\pm$ 4 & 19.4 $\pm$ 0.1 \\
+return & M1 & stop & 2 & 234.7 $\pm$ 0.0 & 206 $\pm$ 3 & 49.0 $\pm$ 0.1 \\
+\bottomrule\end{tabular}\end{table}
+\noindent Alvik battery during these runs: from 90\,\% to 89\,\% (10 readings at the stops).\par
+\begin{table}[H]\centering\small
+\caption{System measurements taken by the orchestrator at the start and end of each session (\texttt{measurements} table), aggregated over all sessions.}\label{tab:measurements}
+\begin{tabular}{@{}lrlll@{}}\toprule Measurement & Samples & Mean & Min--max & Unit \\\midrule
+\multicolumn{5}{c}{no measurements yet: run the orchestrator with the latest firmware} \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{Data volume in the historian: 261 events (130 per cycle on average), database file 80\,kB.}\label{tab:volume}
+\begin{tabular}{@{}lr@{}}\toprule Event source & Events \\\midrule
+ARDUINO & 87 \\
+ALVIK & 44 \\
+PC & 42 \\
+BRAZO & 40 \\
+PC->ARDUINO & 25 \\
+PC->BRAZO & 12 \\
+CAMARA & 6 \\
+OPERADOR & 3 \\
+KPI & 2 \\
+\bottomrule\end{tabular}\end{table}

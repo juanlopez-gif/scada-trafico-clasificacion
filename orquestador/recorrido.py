@@ -233,6 +233,18 @@ class Arm:
             if line is None or line == 'TIMEOUT' or line.startswith('ERR'):
                 raise Abort(f'brazo: {line or "sesion SSH cerrada"} (en: {steps})')
 
+    def rtt(self):
+        """Ida y vuelta de una orden sin movimiento (angles) en ms."""
+        t = time.time()
+        self.p.stdin.write('angles\n')
+        self.p.stdin.flush()
+        while True:
+            line = self._next(10)
+            if line == 'OK':
+                return (time.time() - t) * 1000
+            if line is None or line == 'TIMEOUT' or line.startswith('ERR'):
+                return None
+
     def close(self):
         try:
             self.p.stdin.write('quit\n')
@@ -575,6 +587,57 @@ class Route:
         self.j.add('PC', 'VUELTA COMPLETA', '', time.time() - t_lap)
 
 
+def measure_system(phase, line, robot, arm, cam, j, hist, n=10):
+    """Medidas sin movimiento para la documentación: latencia de cada enlace, ritmo de bucle de los firmwares y fps de
+    la cámara. Se guardan en la tabla measurements y como evento PC MEDIDAS."""
+    res = {}
+
+    def put(name, vals, unit):
+        vals = [v for v in vals if v is not None]
+        if not vals:
+            return
+        res[name] = {'value': round(sum(vals) / len(vals), 2), 'unit': unit, 'n': len(vals),
+                     'min': round(min(vals), 2), 'max': round(max(vals), 2)}
+        if hist:
+            hist.measurement(phase, name, res[name]['value'], unit, len(vals), res[name]['min'], res[name]['max'])
+
+    # Arduino de la línea: STATUS -> respuesta (USB serie)
+    rtts, st = [], None
+    for _ in range(n):
+        t = time.time()
+        line.send('STATUS')
+        ev = line.wait('STATUS', t, 2)
+        if ev:
+            rtts.append((ev[0] - t) * 1000)
+            st = ev[1]
+    put('arduino_rtt', rtts, 'ms')
+    if st:
+        kv = dict(x.split('=', 1) for x in st.split() if '=' in x)
+        put('arduino_loop_hz', [float(kv['loop_hz'])] if 'loop_hz' in kv else [], 'Hz')
+        put('arduino_loop_max', [float(kv['loop_max_us'])] if 'loop_max_us' in kv else [], 'us')
+    # Alvik: PING -> PONG (WiFi TCP)
+    rtts = []
+    for _ in range(n):
+        t = time.time()
+        robot.send('PING')
+        ok, _ = robot.wait_for('PONG', 2)
+        rtts.append((time.time() - t) * 1000 if ok else None)
+    put('alvik_rtt', rtts, 'ms')
+    st = robot.get_status()
+    put('alvik_loop_hz', [float(st['loop_hz'])] if 'loop_hz' in st else [], 'Hz')
+    put('alvik_loop_max', [float(st['loop_max_ms'])] if 'loop_max_ms' in st else [], 'ms')
+    put('alvik_battery', [float(st['batt'].rstrip('%'))] if 'batt' in st else [], '%')
+    # Brazo: orden angles (SSH)
+    if arm:
+        put('arm_rtt', [arm.rtt() for _ in range(5)], 'ms')
+    # Cámara
+    if cam:
+        put('camera_fps', [cam.measure_fps(2.0)], 'fps')
+    j.add('PC', 'MEDIDAS', json.dumps(res), show=False)
+    print(f'{stamp()}  [MEDIDAS {phase}] ' + '  '.join(f'{k} {v["value"]:g} {v["unit"]}' for k, v in res.items()), flush=True)
+    return res
+
+
 def summary(j):
     rows = j.rows
     print(f'\nRESUMEN ({j.path})')
@@ -731,6 +794,10 @@ def main():
             cam.close()
         line.close(); j.close(); hist and hist.close(); return 1
     route = Route(robot, line, j, a, arm, cam, hmi.commands if hmi else None)
+    try:
+        measure_system('inicio', line, robot, arm, cam, j, hist)
+    except Exception as e:                            # las medidas nunca deben impedir el recorrido
+        print(f'No se pudieron tomar las medidas iniciales: {e}', flush=True)
     st0 = robot.get_status()
     if st0:
         j.add('ALVIK', 'ESTADO', f"bateria {st0.get('batt', '?')} linea {st0.get('line', '?')} estado {st0.get('state', '?')}")
@@ -799,6 +866,11 @@ def main():
         rc = 1
     finally:
         line.send('BLINK OFF')
+        try:
+            if rc == 0:
+                measure_system('fin', line, robot, arm, cam, j, hist)
+        except Exception as e:
+            print(f'No se pudieron tomar las medidas finales: {e}', flush=True)
         if arm:
             try:
                 route.wait_arm(60)                 # no apagar el vacio con la pieza en el aire

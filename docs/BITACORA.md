@@ -534,3 +534,33 @@
   sesión larga, URL del repositorio y del vídeo.
 - De paso, en la HMI: las barras del OEE no se rellenaban (eran `span` en línea), la etiqueta del semáforo pisaba la de IR-A y la
   simulación manda ya batería y lecturas de marca.
+
+### 2026-11-29 — Documento rehecho (el usuario lo vio flojo) y mediciones automáticas
+- **Crítica del usuario:** introducción floja (sin ISA-95 ni hardware), etiquetas del diagrama solapadas, Design decisions sin
+  introducción, SQLite poco explicado (sin esquema), sin resultados, y huecos TBD que se podían medir. Cable USB del UNO R4 < 1 m.
+- **Mediciones nuevas en el código** (para que la próxima ejecución rellene el informe sola):
+  - `line_controller.ino`: `STATUS` añade `loop_hz` (pasadas del bucle por segundo) y `loop_max_us` (pasada más lenta del último
+    segundo). Compila (59.7 kB). **Sin subir.**
+  - `alvik_wifi_agv.ino`: `STATUS` añade `loop_hz` y `loop_max_ms` del bucle de control. Compila (790 kB). **Sin subir.**
+  - `recorrido.py`: al empezar y al acabar cada sesión mide sin mover nada: ida y vuelta con el Arduino (10 × STATUS), con el
+    Alvik (10 × PING/PONG) y con el brazo (5 × `angles`), ritmo de bucle de los dos firmwares, batería y fps de la cámara.
+    Tabla nueva `measurements` en el historian y evento `PC MEDIDAS`. Si falla una medida, el recorrido sigue.
+  - Probado con el simulador (16 medidas guardadas y tabla generada).
+- **`orquestador/results_latex.py`:** genera `docs/report/results_auto.tex` desde `data/scada.db`: sesiones y OEE, todos los ciclos,
+  duración de cada paso (ciclo, tramos, espera en el cruce, M4, pick, cámara, apertura y cierre de la barrera y retardo de cierre
+  medidos desde los eventos del Arduino), telemetría por marca, medidas del sistema y volumen de datos. Generado con la sesión real:
+  barrera abre en 1.17 s, cierra en 1.17 s y empieza a cerrar 1.03 s tras el IR de cierre; espera tras el IR 3.04 s.
+- **Informe (`main.tex`, 25 páginas, compila sin errores):** introducción nueva (contexto, recorrido de datos de Industria 4.0,
+  modelo ISA-95 con sus 5 niveles y alcance 0–2, objetivos, tabla de requisitos del curso → dónde se cumplen, resumen del hardware);
+  tabla de mensajes de cada enlace; introducción de Design decisions con los tres principios del diseño; cable < 1 m; sección nueva
+  "Historian (SQLite)" con el porqué, diagrama de tablas y relaciones, columnas de cada tabla con tipo y unidad, cómo entran los
+  datos, extracto real de `events` y del ciclo 1 de la sesión 2, y consultas SQL de ejemplo; KPI con el cálculo real de la sesión 2;
+  resultados con la campaña de pruebas previa, las tablas automáticas y una discusión. Diagrama de arquitectura redibujado sin
+  solapes (las flechas USB y Wi-Fi llegan al orquestador, el SSH ya no cruza la visión).
+- Para que salgan las medidas de bucle hay que subir los dos firmwares y correr una sesión; después
+  `python orquestador/results_latex.py` y `latexmk -pdf main.tex`.
+- **Figura 2 y tablas (comentario del usuario: seguía solapando y no se distinguían las filas):** dentro del documento la fuente
+  sans es más ancha que en la prueba suelta y las cajas crecían; ahora todas las cajas tienen ancho de texto fijo (`text width`) y
+  posiciones recalculadas; las etiquetas Wi-Fi y SSH ya no se cruzan con otras líneas (comprobado a 220 dpi dentro del PDF).
+  Tablas: cabecera tintada, filas alternas sombreadas (`xcolor[table]`, `\rowcolors`), sin huecos junto a las reglas y más
+  altura de fila; en la tabla del esquema de la base de datos cada fila lleva el nombre de su tabla (en gris, el primero en negrita).

@@ -21,7 +21,7 @@ def arduino():
             buf += bytes([ch])
         while b'\n' in buf:
             l, buf = buf.split(b'\n', 1)
-            if l.strip() == b'STATUS': asend('STATUS barrier=CLOSED angle=0 ira=0 irb=0 light=R pump=0 valve=0 closer=- glitch_a=0 glitch_b=0')
+            if l.strip() == b'STATUS': asend('STATUS barrier=CLOSED angle=0 ira=0 irb=0 light=R pump=0 valve=0 closer=- glitch_a=0 glitch_b=0 blink=0 loop_hz=48211 loop_max_us=410')
             if l.strip() == b'STATUS' and pos.get('first', True) and mode != 'hmi': pos['first'] = False; asend('BUTTON PIECE', 2.0)
 def barrier_cycle(opener, closer, t0):
     if mode == 'sin_ir' and opener == 'B': return
@@ -43,7 +43,7 @@ def alvik():
             elif up == 'STOP': c.sendall(b'STOPPED CMD\nIDLE\n')
             elif up == 'STATUS':
                 pos['batt'] = pos.get('batt', 95.0) - 0.4
-                c.sendall(f'STATUS state=IDLE line=210,70,200 hsv=229.0,0.95,0.08 blue=1 batt={pos["batt"]:.0f}%\n'.encode())
+                c.sendall(f'STATUS state=IDLE line=210,70,200 hsv=229.0,0.95,0.08 blue=1 batt={pos["batt"]:.0f}% loop_hz=46 loop_max_ms=31\n'.encode())
             elif up.startswith('FOLLOW'):
                 parts = up.split(); n = int(parts[2]) if len(parts) > 2 else 0
                 c.sendall(b'ACK FOLLOW\n'); start = pos['m']

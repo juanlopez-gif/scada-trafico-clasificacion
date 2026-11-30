@@ -17,6 +17,7 @@
     r        -> RELEASE   bomba apagada, 100 ms, valvula abierta 700 ms, valvula cerrada
     o        -> OFF       bomba apagada y valvula cerrada
     STATUS   -> STATUS barrier=.. angle=.. ira=0/1 irb=0/1 light=R/Y/G pump=0/1 valve=0/1 closer=A/B/- glitch_a=N glitch_b=N
+                blink=0/1 loop_hz=N (pasadas del bucle por segundo) loop_max_us=N (pasada mas lenta del ultimo segundo)
     BOPEN / BCLOSE       abrir / cerrar la barrera a mano (pruebas)
     ANGLES <c> <a>       fija los angulos cerrada/abierta (0-180) sin volver a subir el programa; solo con la barrera
                          cerrada. NO se guardan: al reiniciar vuelven a CLOSED_ANGLE/OPEN_ANGLE (apuntar los buenos aqui)
@@ -69,6 +70,7 @@ const unsigned long CLOSE_DELAY_MS = 1000; // cierre: este tiempo despues de que
 const unsigned long BUTTON_DEBOUNCE_MS = 50;
 
 Servo barrier;
+unsigned long loop_hz = 0, loop_max_us = 0;  // medida del bucle principal (STATUS loop_hz= loop_max_us=)
 
 // ---------- vacio ----------
 enum VacStep { VAC_IDLE, VAC_PICK_WAIT, VAC_REL_WAIT, VAC_REL_OPEN };
@@ -226,7 +228,9 @@ void status() {
   Serial.print(" closer="); Serial.print(closer ? closer : '-');
   Serial.print(" glitch_a="); Serial.print(irA.glitches);
   Serial.print(" glitch_b="); Serial.print(irB.glitches);
-  Serial.print(" blink="); Serial.println(blink_on ? 1 : 0);
+  Serial.print(" blink="); Serial.print(blink_on ? 1 : 0);
+  Serial.print(" loop_hz="); Serial.print(loop_hz);
+  Serial.print(" loop_max_us="); Serial.println(loop_max_us);
 }
 
 void help() {
@@ -288,7 +292,21 @@ void setup() {
   light('R');
 }
 
+// Medida del bucle principal (para la documentacion): pasadas por segundo y la pasada mas lenta del ultimo segundo.
+unsigned long loop_n = 0, loop_win_t = 0, loop_last_us = 0, loop_win_max_us = 0;
+void loop_measure() {
+  unsigned long now_us = micros();
+  if (loop_last_us) { unsigned long dt = now_us - loop_last_us; if (dt > loop_win_max_us) loop_win_max_us = dt; }
+  loop_last_us = now_us;
+  loop_n++;
+  if (millis() - loop_win_t >= 1000) {
+    loop_hz = loop_n; loop_max_us = loop_win_max_us;
+    loop_n = 0; loop_win_max_us = 0; loop_win_t = millis();
+  }
+}
+
 void loop() {
+  loop_measure();
   read_serial();
   vac_update();
   if (irA.update()) on_ir('A', irA.state);

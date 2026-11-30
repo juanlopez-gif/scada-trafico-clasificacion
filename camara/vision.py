@@ -191,6 +191,15 @@ class Detector:
             self._save(frame, roi, None, frac, prefix='sin_color')
         return None
 
+    def measure_fps(self, seconds=2.0):
+        """Fotogramas nuevos por segundo que entrega la cámara (medido durante `seconds`)."""
+        t0 = time.time()
+        last, n = 0.0, 0
+        while time.time() - t0 < seconds:
+            _, last = self.cam.read(newer_than=last)
+            n += 1
+        return n / (time.time() - t0)
+
     def jpeg(self, width=640, quality=70):
         """Imagen actual para la HMI: ROI dibujada y color leído en este fotograma (no decide nada). JPEG o None."""
         try:

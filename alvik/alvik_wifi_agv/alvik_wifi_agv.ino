@@ -10,7 +10,7 @@
 
   Ordenes (PC -> robot)                  Respuestas (robot -> PC)
     PING                                   PONG
-    STATUS                                 STATUS state=... line=l,c,r hsv=h,s,v blue=0/1 batt=..% rpm=..
+    STATUS                                 STATUS state=... line=l,c,r hsv=h,s,v blue=0/1 batt=..% rpm=.. ... loop_hz=N loop_max_ms=N
     FOLLOW [cm] [n] seguir la linea        ACK FOLLOW  ...  [PASSED BLUE k]...  DETECTED BLUE  -> IDLE
                   (ignora el azul en los primeros [cm], por defecto BLUE_IGNORE_CM, para salir de la marca de salida;
                    cruza sin pararse las [n] primeras marcas azules, por defecto 0, avisando con
@@ -124,6 +124,7 @@ float centroid(int l, int c, int r) {
 }
 
 void send_status();
+unsigned long loop_hz = 0, loop_max_ms = 0;   // medida del bucle de control (STATUS loop_hz= loop_max_ms=)
 
 void go_idle() {
   state = IDLE;
@@ -146,10 +147,10 @@ void send_status() {
   int l, c, r; float h, s, v;
   line_sum(&l, &c, &r);
   bool blue = is_blue_now(&h, &s, &v);
-  char buf[200];
-  snprintf(buf, sizeof(buf), "STATUS state=%s line=%d,%d,%d hsv=%.1f,%.2f,%.2f blue=%d batt=%d%% rpm=%.0f ignore_cm=%.1f blue_v_min=%.2f wifi=%s",
+  char buf[260];
+  snprintf(buf, sizeof(buf), "STATUS state=%s line=%d,%d,%d hsv=%.1f,%.2f,%.2f blue=%d batt=%d%% rpm=%.0f ignore_cm=%.1f blue_v_min=%.2f wifi=%s loop_hz=%lu loop_max_ms=%lu",
            STATE_NAMES[state], l, c, r, h, s, v, blue ? 1 : 0, alvik.get_battery_charge(), BASE_RPM, BLUE_IGNORE_CM, BLUE_V_MIN,
-           wifi_up ? WiFi.localIP().toString().c_str() : "no");
+           wifi_up ? WiFi.localIP().toString().c_str() : "no", loop_hz, loop_max_ms);
   send(buf);
 }
 
@@ -337,7 +338,18 @@ void setup() {
   Serial.println(String("ALVIK AGV WiFi listo. Conectando a ") + SECRET_SSID + " ... (no se mueve hasta recibir una orden)");
 }
 
+// Pasadas del bucle por segundo y la pasada mas lenta del ultimo segundo (incluye el delay(LOOP_MS)).
+unsigned long loop_n = 0, loop_win_t = 0, loop_last_ms = 0, loop_win_max = 0;
+void loop_measure() {
+  unsigned long now = millis();
+  if (loop_last_ms && now - loop_last_ms > loop_win_max) loop_win_max = now - loop_last_ms;
+  loop_last_ms = now;
+  loop_n++;
+  if (now - loop_win_t >= 1000) { loop_hz = loop_n; loop_max_ms = loop_win_max; loop_n = 0; loop_win_max = 0; loop_win_t = now; }
+}
+
 void loop() {
+  loop_measure();
   read_serial();
   service_wifi();
   control();

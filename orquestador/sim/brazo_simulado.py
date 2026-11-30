@@ -4,6 +4,7 @@ print('READY [0,0,0,0,0,0]', flush=True)
 for line in sys.stdin:
     parts = line.split()
     if not parts: continue
+    if parts[0] == 'angles': print('ANGLES [0,0,0,0,0,0]', flush=True); print('OK', flush=True); continue
     if parts[0] == 'quit': print('BYE', flush=True); break
     if parts[0] == 'move':
         for t in parts[1:]:

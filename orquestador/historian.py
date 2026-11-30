@@ -4,6 +4,7 @@ Tablas
   sessions  una fila por ejecución del orquestador (inicio, fin, opciones, CSV del registro)
   events    TODOS los eventos con hora UTC: los mismos que el CSV del recorrido (Alvik, Arduino, brazo, cámara, PC, operador)
   cycles    una fila por ciclo: tiempos, color declarado / detectado / recogido, resultado de la clasificación
+  measurements  medidas del sistema al empezar y al acabar: latencias de los enlaces, ritmo de bucle, fps de la cámara
   marks     telemetría del Alvik en cada marca: parada o cruce, color, sensores de línea, distancia, batería
   kpi       KPI acumulados de la sesión tras cada ciclo (OEE, disponibilidad, rendimiento, calidad, exactitud...)
 
@@ -76,6 +77,16 @@ CREATE TABLE IF NOT EXISTS marks (
     rest_h REAL, rest_blue INTEGER   -- color ya parado (STATUS) y si lo da por azul
 );
 CREATE INDEX IF NOT EXISTS ix_marks ON marks(mark, kind, direction);
+CREATE TABLE IF NOT EXISTS measurements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    ts_utc TEXT NOT NULL,
+    phase TEXT,                   -- inicio | fin (de la sesión)
+    name TEXT NOT NULL,           -- p. ej. arduino_rtt, alvik_rtt, arm_rtt, arduino_loop_hz, alvik_loop_hz, camera_fps
+    value REAL,                   -- media (o valor único)
+    unit TEXT,                    -- ms, Hz, us, fps ...
+    n INTEGER, vmin REAL, vmax REAL
+);
 CREATE TABLE IF NOT EXISTS kpi (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL REFERENCES sessions(id),
@@ -144,6 +155,12 @@ class Historian:
                 (self.session, c['cycle'], utc(c['start']), utc(c['end']), c['cycle_time_s'], c['result'],
                  c['declared_color'], c['detected_color'], c['pick_color'], int(c['no_part']), c['grade'],
                  int(c['picked']), json.dumps(c['gate_wait_s']), c['dwell_m4_s'], c['pick_s'], c['detect_s']))
+            self.db.commit()
+
+    def measurement(self, phase, name, value, unit, n=None, vmin=None, vmax=None):
+        with self.lock:
+            self.db.execute('INSERT INTO measurements(session_id, ts_utc, phase, name, value, unit, n, vmin, vmax) '
+                            'VALUES (?,?,?,?,?,?,?,?,?)', (self.session, utc(), phase, name, value, unit, n, vmin, vmax))
             self.db.commit()
 
     def kpi(self, cycle, k):
