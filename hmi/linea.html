@@ -65,6 +65,12 @@ svg { width: 100%; height: auto; display: block; }
 button.red { background: var(--red); border-color: var(--red); color: #fff; }
 button.green { background: var(--green); border-color: var(--green); color: #fff; }
 #opMsg { font-weight: 600; }
+.oee { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+.oee .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.bar { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
+.bar .track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 6px; background: var(--accent); width: 0; transition: width .4s; }
+.bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .lbl { font: 600 13px "Segoe UI", sans-serif; fill: var(--ink); }
 .sm { font: 12px "Segoe UI", sans-serif; fill: var(--muted); }
 .tiny { font: 11px "Segoe UI", sans-serif; fill: #333; }
@@ -186,6 +192,18 @@ button.green { background: var(--green); border-color: var(--green); color: #fff
            style="width:100%; border-radius:8px; display:block; background:#000">
       <div id="camNote" class="sm" style="color:var(--muted)">Camera image appears in LIVE mode with <code>--camara</code>.</div>
     </div>
+    <div class="card">
+      <h2>OEE · session (calculated by the orchestrator after every cycle)</h2>
+      <div class="oee">
+        <div><div class="big" id="oeeBig">—</div><div class="sm" style="color:var(--muted)">OEE</div></div>
+        <div>
+          <div class="bar"><span>Availability</span><span class="track"><span class="fill" id="barA"></span></span><b id="valA">—</b></div>
+          <div class="bar"><span>Performance</span><span class="track"><span class="fill" id="barP"></span></span><b id="valP">—</b></div>
+          <div class="bar"><span>Quality</span><span class="track"><span class="fill" id="barQ"></span></span><b id="valQ">—</b></div>
+        </div>
+      </div>
+      <div class="sm" id="oeeNote" style="color:var(--muted); margin-top:6px">Waiting for the first completed cycle.</div>
+    </div>
     <div class="two">
       <div class="card"><h2>Status</h2><div class="kv" id="state"></div></div>
       <div class="card"><h2>Session KPIs</h2><div class="kv" id="kpi"></div></div>
@@ -284,6 +302,8 @@ function handle(ev, instant) {
       S.cam = { busy: false, color: null, txt: 'no part detected' };
       alarm('No part detected at M4: the AGV returns to M1');
     }
+  } else if (f === 'KPI' && e === 'OEE') {
+    try { S.oee = JSON.parse(d); } catch (err) { /* ignore */ }
   } else if (f === 'OPERADOR' && e === 'COLOR REAL') {
     if (S.part) S.part.truth = d; else S.part = { where: 'agv', color: '?', truth: d };
   } else if (f === 'HMI') {
@@ -316,7 +336,7 @@ function alarm(txt) { S.alarms.unshift(txt); if (S.alarms.length > 3) S.alarms.p
 // ---------------------------------------------------------------- event log in English
 const SRC = { ALVIK: ['AGV', 'var(--agvpanel)'], ARDUINO: ['ARDUINO', 'var(--accent)'], BRAZO: ['ARM', '#7a5cff'],
   'PC->BRAZO': ['PC → ARM', '#7a5cff'], PC: ['PC', 'var(--warn)'], 'PC->ARDUINO': ['PC → ARDUINO', 'var(--accent)'],
-  CAMARA: ['CAMERA', '#0a84c6'], OPERADOR: ['OPERATOR', 'var(--ok)'], HMI: ['HMI', 'var(--ok)'] };
+  CAMARA: ['CAMERA', '#0a84c6'], KPI: ['KPI', 'var(--accent)'], OPERADOR: ['OPERATOR', 'var(--ok)'], HMI: ['HMI', 'var(--ok)'] };
 const PC_TXT = {
   'ESPERA PIEZA': 'Waiting for part at M1 (button)', 'PIEZA': 'Part loaded', 'ESPERA IR': 'Waiting for IR detection',
   'IR DETECTA': 'IR detected the AGV, gate opening', 'BARRERA ABIERTA': 'Gate open (commanded angle)',
@@ -357,6 +377,12 @@ function eventText(ev) {
     if (e === 'DETECTANDO') return 'Detecting part color in the ROI';
     if (e === 'SIN PIEZA') return 'No part detected in the ROI';
     if (e === 'COLOR') return `Color: ${d.split(/\s+/)[0]} (${(d.match(/\((\d+)%/) || [])[1] || '?'}% of ROI)${dur}`;
+  }
+  if (f === 'KPI') {
+    try {
+      const k = JSON.parse(d), p = v => v == null ? '—' : (100 * v).toFixed(0) + '%';
+      return `OEE ${p(k.oee)} = A ${p(k.availability)} × P ${p(k.performance)} × Q ${p(k.quality)} · ${k.good}/${k.completed} good`;
+    } catch (err) { return d; }
   }
   if (f === 'OPERADOR') return `Declared part color (ground truth): ${d === 'unknown' ? 'not declared' : d}`;
   if (f === 'HMI') return `Maintenance: ${d.replace('barrera', 'gate').replace('vacio', 'vacuum')}`;
@@ -469,6 +495,20 @@ function accuracy() {
   return `${(100 * ok / g.length).toFixed(0)} % (${ok}/${g.length})`;
 }
 
+function renderOEE() {
+  const k = S.oee, p = v => v == null ? '—' : (100 * v).toFixed(0) + '%';
+  $('oeeBig').textContent = k ? p(k.oee) : '—';
+  for (const [id, key] of [['A', 'availability'], ['P', 'performance'], ['Q', 'quality']]) {
+    const v = k ? k[key] : null;
+    $('val' + id).textContent = p(v);
+    $('bar' + id).style.width = v == null ? '0' : (100 * v).toFixed(1) + '%';
+    $('bar' + id).style.background = v == null ? 'var(--accent)' : v >= 0.85 ? 'var(--ok)' : v >= 0.6 ? 'var(--warn)' : 'var(--bad)';
+  }
+  $('oeeNote').textContent = !k ? 'Waiting for the first completed cycle.'
+    : `${k.completed} completed · ${k.aborted} aborted · ${k.good} good · ideal cycle ${k.ideal_cycle_s} s · `
+      + `${k.good_per_hour == null ? '—' : k.good_per_hour.toFixed(0)} good parts/h · accuracy ${p(k.accuracy)}`;
+}
+
 function renderOperator() {
   const card = $('opCard');
   card.hidden = mode !== 'live' && mode !== 'off';
@@ -495,12 +535,18 @@ document.addEventListener('click', e => {
   else if (b.dataset.cmd) sendCmd({ cmd: b.dataset.cmd, action: b.dataset.action });
 });
 
-function frame() {
+function advanceClock() {           // también con un temporizador: el refresco de pantalla se frena en pestañas ocultas
   const t = performance.now();
   if (mode === 'sim' && simRunning && !paused) simT += (t - lastReal) / 1000 * speed;
   lastReal = t;
+}
+setInterval(advanceClock, 50);
+
+function frame() {
+  advanceClock();
   render();
   renderOperator();
+  renderOEE();
   requestAnimationFrame(frame);
 }
 
@@ -619,6 +665,16 @@ async function simLap(c) {
   ]);
   await armDone;
   E('PC', 'VUELTA COMPLETA', '', simT - t0);
+  E('KPI', 'OEE', JSON.stringify(simKPI(t0)));
+}
+
+const simCycles = [];
+function simKPI(t0) {
+  simCycles.push({ start: t0, end: simT, t: simT - t0 });
+  const planned = simT - simCycles[0].start, run = simCycles.reduce((a, c) => a + c.t, 0), n = simCycles.length;
+  const A = Math.min(1, run / planned), P = Math.min(1, 55 * n / run), Q = 1;
+  return { availability: A, performance: P, quality: Q, oee: A * P * Q, accuracy: 1, good: n, completed: n, aborted: 0,
+    good_per_hour: n / planned * 3600, ideal_cycle_s: 55 };
 }
 
 async function simLoop() {

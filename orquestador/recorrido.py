@@ -27,6 +27,7 @@ Registro: orquestador/logs/recorrido_<fecha_hora>.csv (un evento por fila) y el 
 """
 import argparse
 import csv
+import json
 import ctypes
 import os
 import socket
@@ -41,6 +42,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'alvik'))
 from supervisor import Alvik  # noqa: E402  (misma clase que usa alvik/supervisor.py)
 from hmi_server import HmiServer  # noqa: E402
+import kpi  # noqa: E402
+from historian import Historian  # noqa: E402
 
 
 def stamp():
@@ -253,6 +256,7 @@ class Journal:
         self.lock = threading.Lock()
         self.rows = []
         self.pub = None                  # HMI: recibe cada fila en directo
+        self.hist = None                 # historian SQLite: guarda cada fila
 
     def add(self, fuente, evento, detalle='', duracion=None, show=True):
         row = {'hora': datetime.now().isoformat(timespec='milliseconds'), 'vuelta': self.lap, 'fuente': fuente,
@@ -261,6 +265,8 @@ class Journal:
             self.w.writerow(row)
             self.f.flush()
             self.rows.append(row)
+        if self.hist:
+            self.hist.event(row)
         if self.pub:
             self.pub(row)
         if show:
@@ -384,9 +390,13 @@ class Route:
             self.j.add('PC', 'FIN', f'pedido desde {src}')
             return 'finish', None
         self.ready_to_go()
-        self.j.add('PC', 'PIEZA', src)
-        self.j.add('OPERADOR', 'COLOR REAL', declared)
+        self.start_src = src
         return 'start', declared
+
+    def log_start(self, declared):
+        """Ya con el número del ciclo nuevo: quién lo inició y el color real declarado (verdad de terreno)."""
+        self.j.add('PC', 'PIEZA', getattr(self, 'start_src', '?'))
+        self.j.add('OPERADOR', 'COLOR REAL', declared)
 
     def ready_to_go(self):
         """Antes de salir de M1: vacio apagado y barrera cerrada (por si se usaron los botones de mantenimiento)."""
@@ -586,6 +596,10 @@ def main():
     ap.add_argument('--succion', type=float, default=1.5, help='segundos de succion antes de levantar la pieza')
     ap.add_argument('--espera-suelta', dest='espera_suelta', type=float, default=1.0)
     ap.add_argument('--arm-cmd', dest='arm_cmd', help=argparse.SUPPRESS)       # pruebas: brazo simulado
+    ap.add_argument('--ciclo-ideal', dest='ciclo_ideal', type=float, default=kpi.IDEAL_CYCLE_S,
+                    help='tiempo de ciclo ideal para el rendimiento del OEE (s)')
+    ap.add_argument('--sin-historian', dest='sin_historian', action='store_true', help='no guardar en data/scada.db')
+    ap.add_argument('--historian-db', dest='historian_db', help=argparse.SUPPRESS)   # pruebas: otra base de datos
     ap.add_argument('--hmi-puerto', dest='hmi_puerto', type=int, default=8080, help='puerto de la HMI web (localhost)')
     ap.add_argument('--sin-hmi', dest='sin_hmi', action='store_true', help='no arrancar la HMI web')
     ap.add_argument('--llevar-m4', dest='llevar_m4', action='store_true',
@@ -597,6 +611,12 @@ def main():
 
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     j = Journal(os.path.join(HERE, 'logs', f'recorrido_{ts}.csv'))
+    hist = None
+    if not a.sin_historian:
+        hist = Historian({k: v for k, v in vars(a).items() if k != 'arm_cmd'}, os.path.basename(j.path),
+                         **({'path': a.historian_db} if a.historian_db else {}))
+        j.hist = hist
+        print(f'Historian: {hist.path} (sesion {hist.session})', flush=True)
     hmi = None
     if not a.sin_hmi:
         try:
@@ -618,17 +638,17 @@ def main():
     st = line.wait('STATUS', time.time() - 3, 2)
     if not st:
         print('El Arduino no responde a STATUS: esta cargado line_controller?')
-        line.close(); j.close(); return 1
+        line.close(); j.close(); hist and hist.close(); return 1
     if 'barrier=CLOSED' not in st[1] and not a.llevar_m4:
         if 'ira=1' in st[1] or 'irb=1' in st[1]:
             print(f'La barrera no esta cerrada y hay algo delante de un IR ({st[1]}). Quitalo y vuelve a lanzar.')
-            line.close(); j.close(); return 1
+            line.close(); j.close(); hist and hist.close(); return 1
         print('La barrera estaba abierta: la cierro (BCLOSE) antes de empezar.')
         t = time.time()
         line.send('BCLOSE')
         if not line.wait('BARRIER CLOSED', t, 10):
             print('La barrera no se ha cerrado en 10 s. Revisa el servo.')
-            line.close(); j.close(); return 1
+            line.close(); j.close(); hist and hist.close(); return 1
 
     cam = None
     if a.camara:
@@ -641,7 +661,7 @@ def main():
                 hmi.camera = cam.jpeg                     # imagen en directo en la HMI (/camera.mjpg)
         except (OSError, ImportError) as e:
             print(f'No se puede usar la camara: {e}')
-            line.close(); j.close(); return 1
+            line.close(); j.close(); hist and hist.close(); return 1
     arm = None
     if a.pick:
         try:
@@ -653,7 +673,7 @@ def main():
                 arm.close()
             if cam:
                 cam.close()
-            line.close(); j.close(); return 1
+            line.close(); j.close(); hist and hist.close(); return 1
     agv_log = os.path.join(HERE, '..', 'alvik', 'logs', f'agv_{datetime.now():%Y%m%d}.csv')
     robot = None
     for host in dict.fromkeys([a.host, ALVIK_IP]):    # alvik.local (mDNS) a veces no resuelve en Windows: probar la IP
@@ -669,7 +689,7 @@ def main():
             arm.close()
         if cam:
             cam.close()
-        line.close(); j.close(); return 1
+        line.close(); j.close(); hist and hist.close(); return 1
     route = Route(robot, line, j, a, arm, cam, hmi.commands if hmi else None)
     if arm:
         src = 'los decide la camara' if cam else f'{",".join(a.colores)} (uno por vuelta)'
@@ -677,6 +697,22 @@ def main():
     print(f'RECORRIDO: {a.vueltas or "sin limite de"} vuelta(s): en M1 se elige otra vuelta o terminar (HMI o teclado). Alvik parado en M1 mirando a M2. Avanza {a.espera_ir:.0f} s despues de que el IR'
           f' detecte (y con la barrera abierta). Ctrl-C = STOP.')
     rc = 0
+    cycles, lap_t0 = [], None
+
+    def close_cycle(n, t0, result):
+        """Fila del ciclo y KPI acumulados de la sesión: a la base de datos, al registro y a la HMI."""
+        rec = kpi.cycle_from_rows(j.rows, n, t0, time.time(), result)
+        cycles.append(rec)
+        k = kpi.compute(cycles, a.ciclo_ideal)
+        if hist:
+            hist.cycle(rec)
+            hist.kpi(n, k)
+        j.add('KPI', 'OEE', json.dumps(k), show=False)
+        pct = lambda v: '-' if v is None else f'{v * 100:.0f}%'  # noqa: E731
+        print(f'{stamp()}  [KPI] OEE {pct(k["oee"])} = disponibilidad {pct(k["availability"])} x rendimiento '
+              f'{pct(k["performance"])} x calidad {pct(k["quality"])} | exactitud {pct(k["accuracy"])} | '
+              f'{k["good"]}/{k["completed"]} buenas', flush=True)
+
     try:
         if a.llevar_m4:
             print('LLEVAR A M4: el Alvik tiene que estar en M1 mirando a M2.', flush=True)
@@ -690,17 +726,25 @@ def main():
             i += 1
             j.lap = i
             print(f'--- vuelta {i}' + (f'/{a.vueltas}' if a.vueltas else '') + f' (color real declarado: {declared})', flush=True)
+            lap_t0 = time.time()
+            route.log_start(declared)
             route.lap(declared)
+            close_cycle(i, lap_t0, 'OK')
+            lap_t0 = None
             if a.vueltas and i >= a.vueltas:
                 break
     except Abort as e:
         robot.send('STOP')
         j.add('PC', 'ABORTADO', str(e))
+        if lap_t0:
+            close_cycle(i, lap_t0, 'ABORTADO')
         rc = 1
     except KeyboardInterrupt:
         robot.send('STOP')
         robot.wait_for('IDLE', 2)
         j.add('PC', 'ABORTADO', 'Ctrl-C')
+        if lap_t0:
+            close_cycle(i, lap_t0, 'ABORTADO')
         rc = 1
     finally:
         line.send('BLINK OFF')
@@ -717,6 +761,15 @@ def main():
         if cam:
             cam.close()
         summary(j)
+        if cycles:
+            k = kpi.compute(cycles, a.ciclo_ideal)
+            pct = lambda v: '-' if v is None else f'{v * 100:.1f}%'  # noqa: E731
+            print(f'  OEE {pct(k["oee"])} (disponibilidad {pct(k["availability"])}, rendimiento {pct(k["performance"])},'
+                  f' calidad {pct(k["quality"])}); ciclo ideal {a.ciclo_ideal:g} s; {k["good"]} buenas de'
+                  f' {k["completed"]} completadas, {k["aborted"]} abortadas')
+        if hist:
+            hist.close()
+            print(f'  historian: {hist.path} (sesion {hist.session})')
         robot.close()
         line.close()
         j.close()

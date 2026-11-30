@@ -460,3 +460,26 @@
   - Probado con el simulador: ciclo con ROI sobre madera → `SIN PIEZA` → `BLINK ON` en M4 → vuelta completa (la barrera se abre por
     IR-B sin cortar la alarma) → `BLINK OFF` solo al pulsar Finish. Ciclos con pieza: ningún `BLINK ON`.
   - De paso: `POST /command` sin la cabecera `X-SCADA` → 403 (comprobado); exactitud con un verde declarado y visto rojo → `ERROR`.
+
+### 2026-11-29 — Historian SQLite y OEE
+- **Petición del usuario:** desarrollar el OEE y el almacenamiento en SQLite.
+- **`orquestador/historian.py`** (sqlite3 de la biblioteca estándar, modo WAL): `data/scada.db` con `sessions`, `events` (todas las
+  filas del registro con hora UTC, ciclo, fuente, evento, detalle, duración), `cycles` (una por ciclo) y `kpi` (acumulados de la
+  sesión tras cada ciclo). Se escribe cada evento al momento (commit por evento: a este ritmo, unos cientos por ciclo, no pesa y si se
+  corta el programa no se pierde nada). `data/` ignorado por git.
+- **`orquestador/kpi.py`**, definición del OEE de esta célula (documentada en el propio archivo):
+  disponibilidad = tiempo de marcha (ciclos completados) / tiempo planificado (del inicio del primer ciclo al final del último:
+  incluye la carga en M1 y los ciclos abortados); rendimiento = ciclo ideal (55 s, `--ciclo-ideal`; el mejor real fue ~58 s) ×
+  ciclos completados / tiempo de marcha, máximo 1; calidad = ciclos buenos / completados (bueno = clasificación OK con color
+  declarado o, sin color declarado, pieza recogida; malo = error, no detectada o sin pieza). Además exactitud, piezas buenas/hora,
+  ciclo medio, espera en el cruce y tiempo parado en M4. Comprobado a mano con 4 ciclos de ejemplo (74 % × 94 % × 67 % = 46 %).
+- **`recorrido.py`:** al cerrar cada ciclo (o al abortarlo) guarda la fila del ciclo y los KPI, los manda al registro como
+  `KPI OEE {json}` (llegan a la HMI) e imprime una línea de OEE; resumen final con el OEE. Corregido: el color declarado y el
+  "ciclo iniciado" se registraban con el número del ciclo anterior; ahora se registran ya dentro del ciclo nuevo.
+- **HMI:** tarjeta "OEE · session" con el valor y las barras de disponibilidad, rendimiento y calidad (verde ≥ 85 %, ámbar ≥ 60 %,
+  rojo por debajo), ciclos, buenas/hora y exactitud. La simulación calcula su OEE con la misma definición. El reloj de la simulación
+  avanza también con un temporizador (en una pestaña oculta el refresco de pantalla se frenaba y la simulación iba lentísima).
+- **`orquestador/kpi_report.py`:** lista de sesiones con su OEE, detalle de ciclos y KPI por sesión, exportación a CSV
+  (`data/export/`) y `--purgar-eventos DIAS` (política de retención: eventos crudos 1 año, ciclos y KPI siempre).
+- Probado con el simulador, la cámara real y una base de datos de prueba: 2 ciclos (rojo declarado y visto rojo; verde declarado y
+  visto rojo) → OEE 49 % (98 % × 100 % × 50 %), 170 eventos guardados, informe correcto.

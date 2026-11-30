@@ -17,3 +17,4 @@ arduino_secrets.h
 alvik/logs/
 orquestador/logs/
 camara/capturas/
+data/

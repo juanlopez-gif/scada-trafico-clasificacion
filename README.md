@@ -64,3 +64,17 @@ equipo, los KPI de la sesión y la lista de eventos.
 
 `camara/roi_tool.py` para marcar a mano la ROI (4 puntos, se guarda en `camara/camara.json`) y `--camara` en `recorrido.py`
 para que en M4 la cámara decida el color antes del pick. Detalles en `camara/README.md`.
+
+## Historian (SQLite) y OEE
+
+Cada ejecución de `recorrido.py` guarda en `data/scada.db` (SQLite, ignorado por git) la sesión, **todos los eventos** con hora
+UTC, una fila por **ciclo** (tiempos, color declarado / detectado / recogido, resultado) y los **KPI** acumulados tras cada ciclo.
+El OEE (disponibilidad × rendimiento × calidad) se calcula en el PC (`orquestador/kpi.py`) y se ve en directo en la HMI.
+
+```powershell
+python orquestador/kpi_report.py                 # sesiones con su OEE
+python orquestador/kpi_report.py --sesion 1      # ciclos y evolución de los KPI
+python orquestador/kpi_report.py --exportar      # CSV en data/export/ para la memoria
+```
+
+Opciones del recorrido: `--ciclo-ideal 55` (s, para el rendimiento) y `--sin-historian`.
