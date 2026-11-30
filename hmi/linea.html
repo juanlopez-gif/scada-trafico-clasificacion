@@ -265,6 +265,11 @@ function handle(ev, instant) {
     } else if (e === 'GIRO 180') {
       S.agv.dir = -S.agv.dir; S.agv.txt = `turned 180° at ${d}`;
     } else if (e === 'FALLO') alarm(`AGV fault: ${d}`);
+    else if (e === 'MARCA') {
+      try { const m = JSON.parse(d); if (m.battery != null) S.battery = m.battery; S.lastMark = m; } catch (err) { /* ignore */ }
+    } else if (e === 'ESTADO') {
+      const b = (d.match(/bateria (\d+)/) || [])[1]; if (b) S.battery = +b;
+    }
   } else if (f === 'ARDUINO') {
     let m;
     if ((m = e.match(/^IR ([AB]) ([01])$/))) S['ir' + m[1]] = m[2] === '1';
@@ -361,6 +366,14 @@ function eventText(ev) {
     if (e === 'LLEGA') return `Arrived at ${d}${dur}`;
     if (e === 'GIRO 180') return `Turn 180° at ${d}${dur}`;
     if (e === 'FALLO') return `FAULT: ${d}`;
+    if (e === 'MARCA') {
+      try {
+        const m = JSON.parse(d), n = (v, k = 0) => v == null ? '?' : v.toFixed(k);
+        return `Mark ${m.mark} ${m.kind === 'parada' ? 'stop' : 'pass'} (${m.dir === 'ida' ? 'outbound' : 'return'}): H ${n(m.h)} S ${n(m.s, 2)} V ${n(m.v, 2)} · ${n(m.dist_cm, 1)} cm`
+          + (m.battery != null ? ` · battery ${n(m.battery)} %` : '');
+      } catch (err) { return d; }
+    }
+    if (e === 'ESTADO') return 'AGV status: ' + d.replace('bateria', 'battery').replace('linea', 'line').replace('estado', 'state');
   }
   if (f === 'PC') {
     if (e === 'ESPERA PIEZA') return 'AGV at M1: waiting for the operator (HMI start/finish or part button)';
@@ -469,7 +482,10 @@ function render() {
   const LN = { R: ['var(--red)', 'red'], Y: ['var(--yellow)', 'yellow'], G: ['var(--green)', 'green'] };
   const btn = S.buttonFlash && now() - S.buttonFlash < 1.5;
   $('state').innerHTML = [
-    ['AGV (Alvik)', S.agv.txt], ['Gate', `${BN[S.bar.state]} (${Math.round(S.bar.angle)}°)`],
+    ['AGV (Alvik)', S.agv.txt],
+    ['AGV battery', S.battery == null ? '—' : `<span style="color:${S.battery < 20 ? 'var(--bad)' : S.battery < 40 ? 'var(--warn)' : 'inherit'}">${S.battery.toFixed(0)} %</span>`],
+    ['Last mark reading', S.lastMark ? `${S.lastMark.mark} ${S.lastMark.kind === 'parada' ? 'stop' : 'pass'} · H ${S.lastMark.h == null ? '?' : S.lastMark.h.toFixed(0)} · ${S.lastMark.dist_cm == null ? '?' : S.lastMark.dist_cm.toFixed(1) + ' cm'}` : '—'],
+    ['Gate', `${BN[S.bar.state]} (${Math.round(S.bar.angle)}°)`],
     ['Traffic light', S.blink ? '<b style="color:var(--bad)">ALARM: all blinking (no part)</b>'
       : `<span class="dot" style="background:${LN[S.light][0]}"></span>${LN[S.light][1]}`],
     ['IR-A / IR-B', `${S.irA ? 'detect' : '—'} / ${S.irB ? 'detect' : '—'}`],

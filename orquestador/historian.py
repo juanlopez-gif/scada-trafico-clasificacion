@@ -4,6 +4,7 @@ Tablas
   sessions  una fila por ejecución del orquestador (inicio, fin, opciones, CSV del registro)
   events    TODOS los eventos con hora UTC: los mismos que el CSV del recorrido (Alvik, Arduino, brazo, cámara, PC, operador)
   cycles    una fila por ciclo: tiempos, color declarado / detectado / recogido, resultado de la clasificación
+  marks     telemetría del Alvik en cada marca: parada o cruce, color, sensores de línea, distancia, batería
   kpi       KPI acumulados de la sesión tras cada ciclo (OEE, disponibilidad, rendimiento, calidad, exactitud...)
 
 Por qué SQLite: un solo archivo, sin servidor ni instalación, transacciones (no se corrompe si se corta el programa),
@@ -57,6 +58,24 @@ CREATE TABLE IF NOT EXISTS cycles (
     pick_s REAL,                  -- s, pick and place completo hasta el brazo en home
     detect_s REAL                 -- s, decisión de la cámara
 );
+CREATE TABLE IF NOT EXISTS marks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    ts_utc TEXT NOT NULL,
+    cycle INTEGER,
+    mark TEXT NOT NULL,           -- M1..M4
+    kind TEXT NOT NULL,           -- parada (el Alvik para en la marca) | cruce (la cruza sin parar)
+    direction TEXT,               -- ida (M1 -> M4) | vuelta (M4 -> M1)
+    leg_from TEXT, leg_to TEXT,   -- tramo en el que se leyó
+    h REAL, s REAL, v REAL,       -- color al confirmar el azul (H 0-360, S y V 0-1)
+    line_l INTEGER, line_c INTEGER, line_r INTEGER,   -- sensores de línea en ese momento (unidades del Alvik, ~50 blanco, ~2000 negro)
+    dist_cm REAL,                 -- cm recorridos desde el inicio del tramo hasta confirmar la marca
+    coast_cm REAL,                -- cm recorridos en recto sobre la marca sin ver la línea hasta confirmar el azul (paradas)
+    leg_s REAL,                   -- s, duración del tramo (paradas)
+    battery REAL,                 -- %, batería del Alvik ya parado (paradas)
+    rest_h REAL, rest_blue INTEGER   -- color ya parado (STATUS) y si lo da por azul
+);
+CREATE INDEX IF NOT EXISTS ix_marks ON marks(mark, kind, direction);
 CREATE TABLE IF NOT EXISTS kpi (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL REFERENCES sessions(id),
@@ -101,6 +120,19 @@ class Historian:
             self.db.execute('INSERT INTO events(session_id, ts_utc, cycle, source, event, detail, duration_s) '
                             'VALUES (?,?,?,?,?,?,?)',
                             (self.session, ts, row.get('vuelta'), row['fuente'], row['evento'], row.get('detalle'), dur))
+            if row['fuente'] == 'ALVIK' and row['evento'] == 'MARCA':
+                try:
+                    m = json.loads(row.get('detalle') or '{}')
+                    self.db.execute(
+                        'INSERT INTO marks(session_id, ts_utc, cycle, mark, kind, direction, leg_from, leg_to, h, s, v, '
+                        'line_l, line_c, line_r, dist_cm, coast_cm, leg_s, battery, rest_h, rest_blue) '
+                        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (self.session, ts, row.get('vuelta'), m['mark'], m['kind'], m.get('dir'), m.get('from'),
+                         m.get('to'), m.get('h'), m.get('s'), m.get('v'), m.get('line_l'), m.get('line_c'),
+                         m.get('line_r'), m.get('dist_cm'), m.get('coast_cm'), m.get('leg_s'), m.get('battery'),
+                         m.get('rest_h'), m.get('rest_blue')))
+                except (ValueError, KeyError):
+                    pass
             self.db.commit()
 
     def cycle(self, c):

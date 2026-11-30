@@ -78,3 +78,5 @@ python orquestador/kpi_report.py --exportar      # CSV en data/export/ para la m
 ```
 
 Opciones del recorrido: `--ciclo-ideal 55` (s, para el rendimiento) y `--sin-historian`.
+`python orquestador/kpi_report.py --marcas` resume la telemetría del Alvik en cada marca (parada o cruce, ida o vuelta): color,
+sensores de línea, distancia, batería; media, desviación y rango.

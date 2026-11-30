@@ -483,3 +483,21 @@
   (`data/export/`) y `--purgar-eventos DIAS` (política de retención: eventos crudos 1 año, ciclos y KPI siempre).
 - Probado con el simulador, la cámara real y una base de datos de prueba: 2 ciclos (rojo declarado y visto rojo; verde declarado y
   visto rojo) → OEE 49 % (98 % × 100 % × 50 %), 170 eventos guardados, informe correcto.
+
+### 2026-11-29 — Telemetría del Alvik por marca y batería en el historian
+- **Petición del usuario:** guardar la batería y la telemetría del Alvik en cada marca (lo que detecta al parar o al cruzar),
+  organizada por marcas para ver las variaciones.
+- **Firmware del Alvik** (compila, 790 kB; **sin subir**, hay que conectar el Alvik por USB): al confirmar una marca manda la lectura
+  de ese instante. Marca cruzada: `PASSED BLUE k hsv=h,s,v line=l,c,r dist=cm`; marca de parada: `INFO parada hsv=.. line=.. dist=..`
+  antes de `DETECTED BLUE` (que no cambia, para no romper `supervisor.py`). `dist` = cm desde el inicio del tramo.
+- **`recorrido.py`:** tras cada tramo, un evento `ALVIK MARCA {json}` por marca (cruces y parada) con marca, tipo (parada/cruce),
+  sentido, tramo, H/S/V, sensores de línea, distancia, y en las paradas además los cm en recto sobre la marca, la duración del tramo,
+  la batería y el color ya parado (un `STATUS` al llegar). Al empezar, `ALVIK ESTADO` con la batería. Con el firmware anterior se
+  guardan igual las paradas (sin H/S/V del instante, sí con batería y color ya parado).
+- **Historian:** tabla nueva `marks` (rellenada desde esos eventos).
+- **`kpi_report.py --marcas [--sesion N]`:** por marca, tipo y sentido: media ± desviación [mín..máx] de H, S, V, suma de línea,
+  distancia, cm en recto y tiempo de tramo; batería primera → última; "azul ya parado" n/N. `--exportar` incluye `marks`.
+- **HMI:** batería del Alvik (ámbar < 40 %, rojo < 20 %) y última lectura de marca en "Status"; los eventos de marca en el registro.
+- **Simulador:** manda las lecturas nuevas con ruido y una batería que baja.
+- Probado con el simulador: 2 ciclos → 12 lecturas en `marks`, informe con los 6 grupos (M2/M4 parada ida, M3 cruce ida, M3/M1 parada
+  vuelta, M2 cruce vuelta) y batería 95 → 91 %.

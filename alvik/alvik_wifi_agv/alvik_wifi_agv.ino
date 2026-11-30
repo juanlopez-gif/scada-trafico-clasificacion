@@ -13,8 +13,9 @@
     STATUS                                 STATUS state=... line=l,c,r hsv=h,s,v blue=0/1 batt=..% rpm=..
     FOLLOW [cm] [n] seguir la linea        ACK FOLLOW  ...  [PASSED BLUE k]...  DETECTED BLUE  -> IDLE
                   (ignora el azul en los primeros [cm], por defecto BLUE_IGNORE_CM, para salir de la marca de salida;
-                   cruza sin pararse las [n] primeras marcas azules, por defecto 0, avisando con PASSED BLUE k, y para en la
-                   siguiente. Tras cruzar una marca vuelve a ignorar el azul BLUE_IGNORE_CM para no contarla dos veces)
+                   cruza sin pararse las [n] primeras marcas azules, por defecto 0, avisando con
+                   PASSED BLUE k hsv=h,s,v line=l,c,r dist=cm (lectura en la marca), y para en la siguiente avisando antes
+                   con INFO parada hsv=.. line=.. dist=... Tras cruzar una marca vuelve a ignorar el azul BLUE_IGNORE_CM para no contarla dos veces)
     MOVE <cm>     avanzar/retroceder cm    ACK MOVE    ...  MOVE COMPLETE  -> IDLE
     TURN <grados> girar en el sitio (+izq) ACK TURN    ...  TURN COMPLETE  -> IDLE
     ROTATE_180                             ACK ROTATE_180 . ROTATE_180 COMPLETE -> IDLE
@@ -105,6 +106,15 @@ float travelled_cm() {                     // distancia recorrida desde que empe
   alvik.get_wheels_position(wl, wr, DEG);
   float deg = ((wl - start_wl) + (wr - start_wr)) / 2.0;
   return fabs(deg) / 360.0 * PI * WHEEL_DIAMETER_MM / 10.0;
+}
+
+// Lectura en una marca (al confirmar el azul): " hsv=h,s,v line=l,c,r dist=cm" (dist = cm desde el inicio del FOLLOW)
+String mark_reading(float h, float s, float v) {
+  int l, c, r;
+  line_sum(&l, &c, &r);
+  char buf[96];
+  snprintf(buf, sizeof(buf), " hsv=%.1f,%.2f,%.2f line=%d,%d,%d dist=%.1f", h, s, v, l, c, r, travelled_cm());
+  return String(buf);
 }
 
 float centroid(int l, int c, int r) {
@@ -263,17 +273,19 @@ void control() {
 
   if (state == FOLLOW) {
     if (el > FOLLOW_TIMEOUT_MS) { stop_robot("TIMEOUT"); return; }
-    bool blue = is_blue_now();
+    float bh, bs, bv;
+    bool blue = is_blue_now(&bh, &bs, &bv);
     if (travelled_cm() - ignore_from_cm < follow_ignore_cm) {  // salir de la marca de salida (o de la cruzada) sin contarla
       blue_count = 0;
     } else if (blue) {
       if (++blue_count >= BLUE_CONFIRM && pass_left > 0) {   // marca intermedia: cruzarla sin parar
         pass_left--; passed++; blue_count = 0;
         ignore_from_cm = travelled_cm(); follow_ignore_cm = BLUE_IGNORE_CM;
-        send("PASSED BLUE " + String(passed));
+        send("PASSED BLUE " + String(passed) + mark_reading(bh, bs, bv));   // telemetria de la marca cruzada
       } else if (blue_count >= BLUE_CONFIRM) {
         alvik.brake();
         if (coasting) send("INFO marca cruzada recto " + String(travelled_cm() - coast_start_cm, 1) + " cm hasta ver azul");
+        send("INFO parada" + mark_reading(bh, bs, bv));                     // telemetria en el momento de detectar
         send("DETECTED BLUE");
         coasting = false;
         go_idle();

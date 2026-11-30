@@ -3,7 +3,9 @@
 Uso:
     python orquestador/kpi_report.py                    # todas las sesiones con su último OEE
     python orquestador/kpi_report.py --sesion 3         # ciclos y evolución de los KPI de una sesión
-    python orquestador/kpi_report.py --exportar         # CSV de sessions, cycles y kpi en data/export/ (para la memoria)
+    python orquestador/kpi_report.py --marcas           # telemetría del Alvik por marca (parada / cruce, ida / vuelta)
+    python orquestador/kpi_report.py --marcas --sesion 3
+    python orquestador/kpi_report.py --exportar         # CSV de todas las tablas en data/export/ (para la memoria)
     python orquestador/kpi_report.py --purgar-eventos 365   # borra eventos de más de 365 días (ciclos y KPI se conservan)
 """
 import argparse
@@ -22,11 +24,57 @@ def pct(v):
     return '-' if v is None else f'{v * 100:5.1f}%'
 
 
+def stats(v):
+    v = [x for x in v if x is not None]
+    if not v:
+        return '-'
+    m = sum(v) / len(v)
+    sd = (sum((x - m) ** 2 for x in v) / (len(v) - 1)) ** 0.5 if len(v) > 1 else 0.0
+    return f'{m:7.2f} ±{sd:6.2f} [{min(v):.2f}..{max(v):.2f}]'
+
+
+def marks_report(db, session=None):
+    """Por marca, tipo (parada / cruce) y sentido: media ± desviación [mín..máx] de cada lectura."""
+    where, args = ('WHERE session_id=?', (session,)) if session else ('', ())
+    try:
+        rows = db.execute(f'SELECT * FROM marks {where} ORDER BY id', args).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    if not rows:
+        print('No hay telemetría de marcas todavía (hace falta el firmware del Alvik con PASSED BLUE hsv=... e INFO parada).')
+        return 0
+    groups = {}
+    for r in rows:
+        groups.setdefault((r['mark'], r['kind'], r['direction']), []).append(r)
+    order = {'M1': 1, 'M2': 2, 'M3': 3, 'M4': 4}
+    print(f'Telemetría por marca ({"sesión " + str(session) if session else "todas las sesiones"}): media ±desv. [mín..máx]')
+    for key in sorted(groups, key=lambda k: (k[2] != 'ida', order.get(k[0], 9), k[1])):
+        g = groups[key]
+        print()
+        print(f'{key[0]}  {key[1]:6}  {key[2]:6}  n={len(g)}')
+        print(f'  H (tono)        {stats([r["h"] for r in g])}')
+        print(f'  S (saturación)  {stats([r["s"] for r in g])}')
+        print(f'  V (brillo)      {stats([r["v"] for r in g])}')
+        print(f'  línea suma      {stats([(r["line_l"] or 0) + (r["line_c"] or 0) + (r["line_r"] or 0) if r["line_l"] is not None else None for r in g])}')
+        print(f'  distancia cm    {stats([r["dist_cm"] for r in g])}')
+        if key[1] == 'parada':
+            print(f'  recto marca cm  {stats([r["coast_cm"] for r in g])}')
+            print(f'  tramo s         {stats([r["leg_s"] for r in g])}')
+            b = [r['battery'] for r in g if r['battery'] is not None]
+            if b:
+                print(f'  batería %       {b[0]:.0f} -> {b[-1]:.0f}')
+            az = [r['rest_blue'] for r in g if r['rest_blue'] is not None]
+            if az:
+                print(f'  azul ya parado  {sum(az):.0f}/{len(az)}')
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description='KPI de la línea desde data/scada.db')
     ap.add_argument('--db', default=DB)
     ap.add_argument('--sesion', type=int)
     ap.add_argument('--exportar', action='store_true')
+    ap.add_argument('--marcas', action='store_true', help='variaciones de la telemetría del Alvik por marca')
     ap.add_argument('--purgar-eventos', dest='purgar', type=int, metavar='DIAS')
     a = ap.parse_args()
     if not os.path.exists(a.db):
@@ -45,7 +93,7 @@ def main():
     if a.exportar:
         out = os.path.join(os.path.dirname(a.db), 'export')
         os.makedirs(out, exist_ok=True)
-        for table in ('sessions', 'cycles', 'kpi', 'events'):
+        for table in ('sessions', 'cycles', 'kpi', 'marks', 'events'):
             rows = db.execute(f'SELECT * FROM {table}').fetchall()
             path = os.path.join(out, f'{table}.csv')
             with open(path, 'w', newline='', encoding='utf-8') as f:
@@ -55,6 +103,9 @@ def main():
                     w.writerows([tuple(r) for r in rows])
             print(f'{path}: {len(rows)} filas')
         return 0
+
+    if a.marcas:
+        return marks_report(db, a.sesion)
 
     if a.sesion:
         s = db.execute('SELECT * FROM sessions WHERE id=?', (a.sesion,)).fetchone()

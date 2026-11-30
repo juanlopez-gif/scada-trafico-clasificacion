@@ -302,6 +302,46 @@ class Route:
             self.j.add('ALVIK', 'FALLO', f'{txt}: {why}', dt)
             raise Abort(f'el Alvik no llego a {hasta}: {why}')
         self.j.add('ALVIK', 'LLEGA', hasta, dt)
+        self.mark_telemetry(desde, hasta, dt)
+
+    def mark_telemetry(self, desde, hasta, dt):
+        """Telemetría del Alvik en cada marca del tramo: las cruzadas sin parar (PASSED BLUE ...) y la de llegada
+        (INFO parada ... al detectar el azul, más un STATUS ya parado con la batería). Un evento ALVIK MARCA por marca."""
+        order = ['M1', 'M2', 'M3', 'M4']
+        i0, i1 = order.index(desde), order.index(hasta)
+        step = 1 if i1 > i0 else -1
+        sentido = 'ida' if step > 0 else 'vuelta'
+        trace = list(self.robot.trace)
+
+        def kv(msg):
+            return dict(t.split('=', 1) for t in (msg or '').split() if '=' in t)
+
+        def num(x, i=None):
+            try:
+                return float(x.split(',')[i]) if i is not None else float(x)
+            except (AttributeError, IndexError, ValueError):
+                return None
+
+        def record(mark, kind, d, extra):
+            rec = {'mark': mark, 'kind': kind, 'dir': sentido, 'from': desde, 'to': hasta,
+                   'h': num(d.get('hsv'), 0), 's': num(d.get('hsv'), 1), 'v': num(d.get('hsv'), 2),
+                   'line_l': num(d.get('line'), 0), 'line_c': num(d.get('line'), 1), 'line_r': num(d.get('line'), 2),
+                   'dist_cm': num(d.get('dist'))}
+            rec.update(extra)
+            self.j.add('ALVIK', 'MARCA', json.dumps(rec), show=False)
+            return rec
+
+        for mark, msg in zip(order[i0 + step:i1:step], [m for m in trace if m.startswith('PASSED BLUE')]):
+            record(mark, 'cruce', kv(msg), {})
+        coast = next((m.split()[4] for m in trace if m.startswith('INFO marca cruzada recto')), None)
+        st = self.robot.get_status()
+        batt = num((st.get('batt') or '').rstrip('%'))
+        rec = record(hasta, 'parada', kv(next((m for m in trace if m.startswith('INFO parada')), '')),
+                     {'leg_s': round(dt, 2), 'coast_cm': num(coast), 'battery': batt,
+                      'rest_h': num(st.get('hsv'), 0), 'rest_blue': num(st.get('blue'))})
+        print(f'{stamp()}  [ALVIK] marca {hasta} ({sentido}): H {rec["h"] if rec["h"] is not None else "?"}'
+              f'  dist {rec["dist_cm"] if rec["dist_cm"] is not None else "?"} cm  bateria {batt if batt is not None else "?"}%',
+              flush=True)
 
     def rotate(self, donde):
         t0 = time.time()
@@ -691,6 +731,9 @@ def main():
             cam.close()
         line.close(); j.close(); hist and hist.close(); return 1
     route = Route(robot, line, j, a, arm, cam, hmi.commands if hmi else None)
+    st0 = robot.get_status()
+    if st0:
+        j.add('ALVIK', 'ESTADO', f"bateria {st0.get('batt', '?')} linea {st0.get('line', '?')} estado {st0.get('state', '?')}")
     if arm:
         src = 'los decide la camara' if cam else f'{",".join(a.colores)} (uno por vuelta)'
         print(f'PICK AND PLACE en M4: colores {src}. Brazo a velocidad 10-15.')
