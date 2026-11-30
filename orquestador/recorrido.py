@@ -277,8 +277,8 @@ class Abort(Exception):
 
 # ---------------------------------------------------------------- recorrido
 class Route:
-    def __init__(self, robot, line, journal, args, arm=None):
-        self.robot, self.line, self.j, self.a, self.arm = robot, line, journal, args, arm
+    def __init__(self, robot, line, journal, args, arm=None, cam=None):
+        self.robot, self.line, self.j, self.a, self.arm, self.cam = robot, line, journal, args, arm, cam
 
     def follow(self, desde, hasta, cruzar=0):
         cmd = 'FOLLOW' if cruzar == 0 else f'FOLLOW 3 {cruzar}'
@@ -350,12 +350,25 @@ class Route:
                 return
             time.sleep(0.05)
 
-    def pick_place(self, color):
+    def detect_color(self):
+        """Con el Alvik parado en M4: la camara mira la ROI hasta tener un color claro (rojo o verde)."""
+        cfg = self.cam.cfg
+        self.j.add('CAMARA', 'DETECTANDO', f'ROI de 4 puntos, max {cfg["timeout_s"]:g} s, {cfg["frames"]} fotogramas iguales')
+        res = self.cam.detect()
+        if res is None:
+            raise Abort(f'la camara no ve una pieza roja ni verde en la ROI en {cfg["timeout_s"]:g} s '
+                        f'(ultima imagen en camara/capturas/). Revisa la ROI con python camara/roi_tool.py')
+        fr = res['fractions']
+        self.j.add('CAMARA', 'COLOR', f"{res['color']} ({res['fraction'] * 100:.0f}% de la ROI; rojo {fr.get('red', 0) * 100:.0f}%,"
+                   f" verde {fr.get('green', 0) * 100:.0f}%; {os.path.basename(res['image'] or '')})", res['seconds'])
+        return res['color']
+
+    def pick_place(self, color, fuente='--colores'):
         """En M4 con el Alvik parado: recoger la pieza y subir a pick_approach_hi (fuera del Alvik). Vuelve en ese momento
         para que el Alvik salga; el resto (dejar la pieza en su contenedor y volver a home) sigue en otro hilo."""
         arm, a = self.arm, self.a
         t0 = time.time()
-        self.j.add('PC', 'PICK', f'pieza {color} (color fijado por --colores, sin camara)')
+        self.j.add('PC', 'PICK', f'pieza {color} (color: {fuente})')
         arm.move('home:15 pick_approach_hi:15 pick:10')   # sin pick_approach ni compensacion de J4 (2026-11-29, usuario)
         self.line.vacuum('p', 'PICK')
         time.sleep(a.succion)
@@ -423,9 +436,13 @@ class Route:
         t = time.time()
         self.follow('M2', 'M4', cruzar=1)
         self.check_closed(t, 'ida')
+        color = self.detect_color() if self.cam else None
         if self.arm:
             cols = self.a.colores
-            self.pick_place(cols[(self.j.lap - 1) % len(cols)])
+            self.pick_place(color or cols[(self.j.lap - 1) % len(cols)], 'camara' if color else '--colores')
+        elif color:
+            self.j.add('PC', 'PAUSA M4', f'{self.a.pausa_m4:g} s (sin pick: solo deteccion de color)')
+            time.sleep(self.a.pausa_m4)
         else:
             self.j.add('PC', 'PAUSA M4', f'{self.a.pausa_m4:g} s (sin pick and place en esta prueba)')
             time.sleep(self.a.pausa_m4)
@@ -456,6 +473,12 @@ def summary(j):
     bf = [float(r['duracion_s']) for r in rows if r['evento'] == 'BRAZO FUERA']
     if bf:
         print(f'  Alvik parado en M4 por el pick (hasta brazo en pick_approach_hi): n={len(bf)} media {sum(bf) / len(bf):.1f} s')
+    det = [r for r in rows if r['fuente'] == 'CAMARA' and r['evento'] == 'COLOR']
+    if det:
+        cols = [r['detalle'].split()[0] for r in det]
+        ts = [float(r['duracion_s']) for r in det]
+        print(f'  camara: {len(det)} detecciones ({", ".join(f"{c} {cols.count(c)}" for c in sorted(set(cols)))}),'
+              f' media {sum(ts) / len(ts):.1f} s')
     pk = [float(r['duracion_s']) for r in rows if r['evento'] == 'PICK COMPLETO']
     if pk:
         print(f'  pick and place en M4: n={len(pk)} media {sum(pk) / len(pk):.1f} s  min {min(pk):.1f}  max {max(pk):.1f}')
@@ -481,6 +504,9 @@ def main():
     ap.add_argument('--pausa-m4', dest='pausa_m4', type=float, default=3.0, help='pausa en M4 (sitio del pick and place)')
     ap.add_argument('--timeout-ir', dest='timeout_ir', type=float, default=20.0)
     ap.add_argument('--pick', action='store_true', help='hacer el pick and place del myCobot en M4')
+    ap.add_argument('--camara', action='store_true',
+                    help='en M4 la camara decide el color (ROI de camara/camara.json); sin --pick, solo detecta')
+    ap.add_argument('--camara-cfg', dest='camara_cfg', help=argparse.SUPPRESS)   # pruebas: otro camara.json
     ap.add_argument('--colores', default='red,green', help='color de la pieza en cada vuelta, en ciclo (sin camara)')
     ap.add_argument('--succion', type=float, default=1.5, help='segundos de succion antes de levantar la pieza')
     ap.add_argument('--espera-suelta', dest='espera_suelta', type=float, default=1.0)
@@ -496,9 +522,10 @@ def main():
 
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     j = Journal(os.path.join(HERE, 'logs', f'recorrido_{ts}.csv'))
+    hmi = None
     if not a.sin_hmi:
         try:
-            hmi = HmiServer(a.hmi_puerto, {'vueltas': a.vueltas, 'pick': a.pick, 'colores': a.colores,
+            hmi = HmiServer(a.hmi_puerto, {'vueltas': a.vueltas, 'pick': a.pick, 'colores': a.colores, 'camara': a.camara,
                                           'espera_ir': a.espera_ir, 'registro': os.path.basename(j.path)})
             j.pub = hmi.publish
             print(f'HMI en directo: {hmi.url}  (abrela en el navegador)', flush=True)
@@ -528,6 +555,18 @@ def main():
             print('La barrera no se ha cerrado en 10 s. Revisa el servo.')
             line.close(); j.close(); return 1
 
+    cam = None
+    if a.camara:
+        try:
+            sys.path.insert(0, os.path.join(HERE, '..', 'camara'))
+            import vision
+            cam = vision.Detector(vision.load_config(a.camara_cfg) if a.camara_cfg else None)
+            print(f'CAMARA {cam.cfg["camera_index"]} lista, ROI {cam.cfg["roi"]}', flush=True)
+            if hmi:
+                hmi.camera = cam.jpeg                     # imagen en directo en la HMI (/camera.mjpg)
+        except (OSError, ImportError) as e:
+            print(f'No se puede usar la camara: {e}')
+            line.close(); j.close(); return 1
     arm = None
     if a.pick:
         try:
@@ -537,18 +576,29 @@ def main():
             print(f'No se puede usar el brazo: {e}')
             if arm:
                 arm.close()
+            if cam:
+                cam.close()
             line.close(); j.close(); return 1
     agv_log = os.path.join(HERE, '..', 'alvik', 'logs', f'agv_{datetime.now():%Y%m%d}.csv')
-    try:
-        robot = Alvik(a.host, a.port, agv_log)
-    except OSError as e:                              # alvik.local (mDNS) a veces no resuelve en Windows
-        if a.host == ALVIK_IP:
-            raise
-        print(f'No conecta con {a.host} ({e}); pruebo con la IP {ALVIK_IP}.', flush=True)
-        robot = Alvik(ALVIK_IP, a.port, agv_log)
-    route = Route(robot, line, j, a, arm)
+    robot = None
+    for host in dict.fromkeys([a.host, ALVIK_IP]):    # alvik.local (mDNS) a veces no resuelve en Windows: probar la IP
+        try:
+            robot = Alvik(host, a.port, agv_log)
+            break
+        except OSError as e:
+            print(f'No conecta con el Alvik en {host}:{a.port} ({e}).', flush=True)
+    if robot is None:
+        print('Sin conexion con el Alvik. Revisa: 1) que el PC este en la WiFi ISECapstone, 2) que el Alvik este encendido'
+              ' (tarda unos segundos en conectarse a la WiFi), 3) que no haya otro programa conectado a el (supervisor.py).')
+        if arm:
+            arm.close()
+        if cam:
+            cam.close()
+        line.close(); j.close(); return 1
+    route = Route(robot, line, j, a, arm, cam)
     if arm:
-        print(f'PICK AND PLACE en M4: colores {",".join(a.colores)} (uno por vuelta). Brazo a velocidad 10-15.')
+        src = 'los decide la camara' if cam else f'{",".join(a.colores)} (uno por vuelta)'
+        print(f'PICK AND PLACE en M4: colores {src}. Brazo a velocidad 10-15.')
     print(f'RECORRIDO: {a.vueltas} vuelta(s). Alvik parado en M1 mirando a M2. Avanza {a.espera_ir:.0f} s despues de que el IR'
           f' detecte (y con la barrera abierta). Ctrl-C = STOP.')
     rc = 0
@@ -581,6 +631,8 @@ def main():
             except Abort:
                 pass
             arm.close()
+        if cam:
+            cam.close()
         summary(j)
         robot.close()
         line.close()

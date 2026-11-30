@@ -382,3 +382,45 @@
   simuladores (2 ciclos, rojo y verde; la página se puso al día al abrirla a mitad y quedó en "desconectado" con el último estado).
   Corregidos tras la prueba: el dibujo se recortaba en pantallas estrechas y los controles de simulación salían también en directo.
   Falta verla con la línea real.
+- **Recorrido abortado al salir de M1 (05:15):** `ERROR NO_LINE suma=201`. El firmware no arranca `FOLLOW` si los 3 sensores de línea
+  no ven negro (suma < 300) y el color no es azul: protección para no salir nunca de la cinta. 201 es lo que dan blanco (~146) o una
+  marca azul (~199) bajo los sensores de línea, con el sensor de color fuera de la marca. Un minuto después `STATUS` daba
+  `line=794,776,765` (sobre la cinta), así que el Alvik estaba mal colocado o se recolocó. Sin cambios en el código (no se puede
+  bajar el umbral: blanco y marca dan casi lo mismo). Batería al 58 %.
+
+### 2026-11-29 — Cámara en M4 y HMI en inglés con la disposición real
+- **Petición del usuario:** HMI en inglés y parecida al testbed real (foto del usuario); cámara USB ya conectada: definir a mano
+  una ROI de 4 puntos guardada en JSON (la cámara se mueve a menudo) y que, al llegar el Alvik a M4, la cámara detecte el color
+  y solo con un resultado se mande el pick.
+- **Cámaras del PC:** índice 0 = webcam del portátil, 1 = cámara del testbed (comprobado con una foto de cada una; la de la webcam
+  se borró al momento). En la imagen del testbed: el **contenedor azul tiene las piezas rojas** y el **amarillo la verde**, que
+  coincide con `place_red` (J1 -40°, izquierda del brazo) y `place_green` (J1 +29°, derecha).
+- **`camara/vision.py`** (OpenCV 4.13): cámara en un hilo (último fotograma, sin fotogramas viejos), ROI poligonal, clasificación
+  HSV por fracción de píxeles de la ROI (rojo H 0-9 y 165-180 con S ≥ 130; verde H 38-90 con S ≥ 90; gana si ≥ 6 % de la ROI y al
+  menos el doble que el otro color), 5 fotogramas seguidos iguales, máximo 8 s, foto de cada detección en `camara/capturas/`
+  (ignorada por git). Saturación alta en el rojo porque la madera de la mesa es naranja.
+  Comprobado con una foto real: piezas rojas → `red` 45 %, pieza verde → `green` 34 %, madera, cinta y contenedor vacío → nada.
+- **`camara/roi_tool.py`:** ventana con la imagen en directo, 4 clics, deshacer/borrar, detección en directo con los % y `s` para
+  guardar en `camara/camara.json` (con foto de referencia). Textos de la ventana en inglés.
+- **`recorrido.py --camara`:** abre la cámara al empezar (exige ROI); en M4 `CAMARA DETECTANDO` → `CAMARA COLOR <color> (x % de la
+  ROI)` y pick con ese color; si no hay color en 8 s, STOP y fin (el Alvik queda en M4). Resumen con nº de detecciones y tiempo.
+  Probado con la cámara real y el Alvik, el Arduino y el brazo simulados: `red` (26 % de la ROI) en 0.4 s y pick rojo; y ROI sobre
+  madera → sin color (`None`) a los 2 s.
+- **HMI reescrita en inglés** con la disposición real: pista vertical de M1 (cerca) a M4 (brazo al fondo), contenedor azul (piezas
+  rojas) a la izquierda y amarillo (verdes) a la derecha, servo de la barrera, IR-A/IR-B y semáforo a la izquierda, cámara en
+  trípode mirando a M4 con su ROI (amarilla al detectar, del color detectado después). Registro de eventos traducido al inglés
+  (los códigos del orquestador siguen en español en el CSV). KPI nuevo: tiempo de detección de la cámara.
+- **Simulador:** pulsa el botón varias veces al empezar (la cámara tarda en abrir y el primer pulso llegaba antes de esperar la pieza).
+- **Nada que subir al Alvik ni al Arduino:** todo es del PC.
+- **Recorrido que no conectaba con el Alvik (19:16):** `alvik.local` no resolvía y la IP daba `timed out`. Causa: el PC no estaba en
+  la WiFi ISECapstone (confirmado por el usuario; después, con el PC en ISECapstone, el Alvik respondía: IDLE, batería 99 %). Otras
+  causas posibles que da ahora el mensaje: Alvik apagado o aún conectándose a la WiFi, u otro programa conectado a él. Antes salía un
+  traceback y quedaban abiertos el brazo y la cámara; ahora prueba nombre e IP, explica qué revisar y cierra todo.
+- **Imagen de la cámara en la HMI:** `hmi_server.py` sirve `/camera.mjpg` (MJPEG ~5 imágenes/s, 640 px) y `/camera.jpg` cuando se
+  lanza con `--camara`; cada imagen lleva dibujada la ROI y el color leído en ese fotograma (`Detector.jpeg()`, no decide nada: la
+  decisión sigue siendo 5 fotogramas iguales). Tarjeta "Camera · M4 station" en la HMI (en inglés). Probado en directo.
+- **Fotogramas quemados al abrir la cámara:** el primer fotograma tras abrirla salía casi blanco (exposición automática sin
+  ajustar). `Camera` espera ahora 1.5 s (`WARMUP_S`) antes de dar imágenes. Con eso, la ROI del usuario
+  (`[[689,330],[695,372],[743,368],[731,325]]`, sobre la cinta junto a M4) da `none` sin el Alvik delante, como debe.
+- Prueba del camino de fallo dentro del orquestador: con una ROI que ya no apuntaba a ninguna pieza (la cámara se había movido),
+  `CAMARA DETECTANDO` → a los 8 s `ABORTADO la camara no ve una pieza roja ni verde...` y STOP.

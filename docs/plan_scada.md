@@ -35,6 +35,11 @@ Hecho a fecha de hoy: la ruta de 4 marcas con paradas, giros y registro de tiemp
 Falta: barrera, IR, semáforo y pulsador en el Arduino; cámara; paradas selectivas; volver a enseñar el pick sobre el Alvik;
 el orquestador que lo encadena.
 
+**Estado a 2026-11-29 (noche):** recorrido completo con pick and place probado (2/2 ciclos reales); cámara USB (índice 1) con ROI
+de 4 puntos (`camara/roi_tool.py`, `camara/camara.json`) que decide el color en M4 (`recorrido.py --camara`, probado con la cámara
+real y el resto simulado); HMI web en inglés (`hmi/linea.html`, directo en http://localhost:8080 y simulación). Pendiente:
+historian SQLite, exportar KPI, robustez (parada del brazo, corte de SSH), sesiones largas y la prueba real con la cámara.
+
 **Primera prueba del recorrido (2026-11-29), sin pick and place:** `orquestador/recorrido.py` encadena el Alvik y el Arduino de la
 línea (pasos 1–4 y 6–8; en M4 solo una pausa). Las paradas selectivas van en el firmware del Alvik (`FOLLOW 3 1` cruza una marca sin
 parar). Sin LEDs ni condensadores en esta prueba. Probado solo con simuladores; falta subir los dos firmwares y probarlo en la mesa.

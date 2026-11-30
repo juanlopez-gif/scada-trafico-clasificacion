@@ -22,7 +22,7 @@ def arduino():
         while b'\n' in buf:
             l, buf = buf.split(b'\n', 1)
             if l.strip() == b'STATUS': asend('STATUS barrier=CLOSED angle=0 ira=0 irb=0 light=R pump=0 valve=0 closer=- glitch_a=0 glitch_b=0')
-            if l.strip() == b'STATUS' and pos.get('first', True): pos['first'] = False; asend('BUTTON PIECE', 1.0)
+            if l.strip() == b'STATUS' and pos.get('first', True): pos['first'] = False; [asend('BUTTON PIECE', t) for t in (1.0, 5.0, 9.0)]
 def barrier_cycle(opener, closer, t0):
     if mode == 'sin_ir' and opener == 'B': return
     asend(f'IR {opener} 1', t0); asend(f'BARRIER OPENING by={opener}', t0); asend('LIGHT Y', t0)

@@ -3,12 +3,15 @@
 Sirve hmi/linea.html en http://localhost:<puerto>/ y manda en directo cada evento del orquestador por /events
 (Server-Sent Events). Al conectarse, la pagina recibe primero un evento 'hello' y despues el historial de la sesion
 (marcado con historico=true) para ponerse al dia aunque se abra con el recorrido ya empezado.
+Con la camara activa (recorrido.py --camara) sirve tambien la imagen en directo con la ROI y el color leido:
+/camera.mjpg (video MJPEG, ~5 imagenes/s) y /camera.jpg (una imagen).
 Escucha solo en 127.0.0.1 (este PC).
 """
 import json
 import os
 import queue
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'hmi', 'linea.html')
@@ -20,6 +23,7 @@ class HmiServer:
         self.clients = []
         self.lock = threading.Lock()
         self.info = info or {}
+        self.camera = None               # funcion sin argumentos que devuelve la imagen actual en JPEG (bytes) o None
         hmi = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -37,6 +41,19 @@ class HmiServer:
                     self.wfile.write(body)
                 elif self.path == '/events':
                     hmi._stream(self)
+                elif self.path.startswith('/camera.jpg') and hmi.camera:
+                    img = hmi.camera()
+                    if img is None:
+                        self.send_error(503)
+                        return
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'image/jpeg')
+                    self.send_header('Cache-Control', 'no-cache')
+                    self.send_header('Content-Length', str(len(img)))
+                    self.end_headers()
+                    self.wfile.write(img)
+                elif self.path.startswith('/camera.mjpg') and hmi.camera:
+                    hmi._mjpeg(self)
                 else:
                     self.send_error(404)
 
@@ -72,6 +89,22 @@ class HmiServer:
             with self.lock:
                 if q in self.clients:
                     self.clients.remove(q)
+
+    def _mjpeg(self, h, fps=5):
+        try:
+            h.send_response(200)
+            h.send_header('Content-Type', 'multipart/x-mixed-replace; boundary=frame')
+            h.send_header('Cache-Control', 'no-cache')
+            h.end_headers()
+            while True:
+                img = self.camera()
+                if img:
+                    head = f'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(img)}\r\n\r\n'.encode()
+                    h.wfile.write(head + img + b'\r\n')
+                    h.wfile.flush()
+                time.sleep(1 / fps)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
 
     def publish(self, ev):
         with self.lock:

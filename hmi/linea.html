@@ -1,27 +1,31 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SCADA línea</title>
+<title>Line SCADA</title>
 <!--
-  HMI de la línea (Alvik + cruce + myCobot).
-  - EN DIRECTO: abierta desde el orquestador (python orquestador/recorrido.py ... -> http://localhost:8080) muestra los eventos
-    reales que llegan por /events (Server-Sent Events).
-  - SIMULACIÓN: abierta como archivo (doble clic) o sin orquestador, reproduce el ciclo con los tiempos medidos en las pruebas
-    reales del 2026-11-29 (orquestador/logs/recorrido_20261129_022608.csv).
-  En los dos modos la página recibe los mismos eventos (fuente, evento, detalle, duracion_s) y los dibuja igual.
+  HMI of the testbed line (Alvik AGV + gate crossing + camera + myCobot). Layout follows the real table (2026-11-29 photo):
+  straight track from M1 (near end) to M4 (robot station), gate servo and IR sensors on the left, blue bin (red parts) on the
+  left of the robot, yellow bin (green parts) on the right, camera on a tripod looking at M4.
+  - LIVE: opened from the orchestrator (python orquestador/recorrido.py ... -> http://localhost:8080) it draws the real events
+    received from /events (Server-Sent Events).
+  - SIMULATION: opened as a file (double click) or without orchestrator, it replays a cycle with the times measured in the
+    real test of 2026-11-29 (orquestador/logs/recorrido_20261129_022608.csv).
+  Both modes feed the same events (fuente, evento, detalle, duracion_s) to the same drawing code.
 -->
 <style>
 :root {
-  --bg: #f4f5f7; --card: #ffffff; --ink: #1d2330; --muted: #667085; --line: #e3e6ec;
-  --road: #1b1b1b; --mark: #1f6fe0; --accent: #0b7a75; --warn: #c27c00; --bad: #c62828; --ok: #1a8f47;
-  --red: #d93025; --yellow: #f2b500; --green: #1aa64a; --alvik: #3d4a5c; --arm: #6b5bd2;
+  --bg: #f3f4f6; --card: #ffffff; --ink: #1d2330; --muted: #667085; --line: #e3e6ec;
+  --wood: #e8c9a0; --paper: #fbfbfb; --road: #161616; --mark: #2f80ed;
+  --accent: #0b7a75; --warn: #c27c00; --bad: #c62828; --ok: #1a8f47;
+  --red: #e0452b; --yellow: #f2b500; --green: #1aa64a; --binblue: #1f4fd1; --binyellow: #f4c20d;
+  --agv: #e9eef5; --agvpanel: #2f6fd6; --arm: #f5f7fa; --armline: #8a94a6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #12151b; --card: #1b2029; --ink: #e8ebf1; --muted: #98a2b3; --line: #2b3240;
-    --road: #050505; --alvik: #8fa3bf; --arm: #a397ff;
+    --wood: #6b5338; --paper: #d9dce1; --armline: #b8c0cc;
   }
 }
 * { box-sizing: border-box; }
@@ -29,10 +33,8 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 16px; }
 h1 { font-size: 18px; margin: 0; }
-.badge { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; letter-spacing: .03em; }
-.badge.live { background: var(--ok); color: #fff; }
-.badge.sim { background: var(--warn); color: #fff; }
-.badge.off { background: var(--muted); color: #fff; }
+.badge { padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; letter-spacing: .04em; color: #fff; }
+.badge.live { background: var(--ok); } .badge.sim { background: var(--warn); } .badge.off { background: var(--muted); }
 #info { color: var(--muted); font-size: 12px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
 button, select { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
@@ -40,120 +42,161 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 button:disabled { opacity: .45; cursor: default; }
 label { color: var(--muted); font-size: 13px; display: flex; gap: 4px; align-items: center; }
 main { padding: 0 16px 16px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-main > *, .grid3 > * { min-width: 0; }
+@media (min-width: 980px) { main { grid-template-columns: minmax(0, 560px) minmax(0, 1fr); align-items: start; } }
+main > *, .side > * { min-width: 0; }
+.side { display: grid; gap: 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 8px; }
+.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
 svg { width: 100%; height: auto; display: block; }
-.grid3 { display: grid; gap: 12px; grid-template-columns: 1fr; }
-@media (min-width: 900px) { .grid3 { grid-template-columns: 1fr 1fr 1.4fr; } }
+.two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 .kv div:nth-child(odd) { color: var(--muted); }
 .kv div:nth-child(even) { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--muted); }
-#log { list-style: none; margin: 0; padding: 0; max-height: 330px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+#log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; }
 #log li { padding: 2px 0; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #log .t { color: var(--muted); margin-right: 6px; }
-#log .src { display: inline-block; min-width: 76px; font-weight: 700; }
+#log .src { display: inline-block; min-width: 92px; font-weight: 700; }
 #log .alarm { color: var(--bad); font-weight: 700; }
-#alarms { color: var(--bad); font-weight: 600; min-height: 1em; }
-.svgtext { font: 600 13px "Segoe UI", sans-serif; fill: var(--ink); }
-.svgsmall { font: 12px "Segoe UI", sans-serif; fill: var(--muted); }
+#alarms { color: var(--bad); font-weight: 600; min-height: 1.2em; margin-top: 6px; }
+.lbl { font: 600 13px "Segoe UI", sans-serif; fill: var(--ink); }
+.sm { font: 12px "Segoe UI", sans-serif; fill: var(--muted); }
+.tiny { font: 11px "Segoe UI", sans-serif; fill: #333; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Línea SCADA · tráfico y clasificación</h1>
-  <span id="mode" class="badge off">CONECTANDO…</span>
+  <h1>Line SCADA · traffic &amp; sorting testbed</h1>
+  <span id="mode" class="badge off">CONNECTING…</span>
   <span id="info"></span>
   <div class="controls" id="simControls" hidden>
-    <button id="btnStart" class="primary">Iniciar</button>
-    <button id="btnPause" disabled>Pausa</button>
-    <button id="btnPiece" disabled>Hay pieza</button>
-    <label><input type="checkbox" id="autoPiece" checked> pieza automática</label>
-    <label>colores <select id="colors"><option value="red,green">rojo, verde</option><option value="red">rojo</option><option value="green">verde</option></select></label>
-    <label>velocidad <select id="speed"><option>1</option><option selected>2</option><option>4</option><option>8</option></select>×</label>
-    <button id="btnReset">Reiniciar</button>
+    <button id="btnStart" class="primary">Start</button>
+    <button id="btnPause" disabled>Pause</button>
+    <button id="btnPiece" disabled>Part loaded</button>
+    <label><input type="checkbox" id="autoPiece" checked> auto part</label>
+    <label>parts <select id="colors"><option value="red,green">red, green</option><option value="red">red</option><option value="green">green</option></select></label>
+    <label>speed <select id="speed"><option>1</option><option selected>2</option><option>4</option><option>8</option></select>×</label>
+    <button id="btnReset">Reset</button>
   </div>
 </header>
 
 <main>
   <div class="card">
-    <svg viewBox="0 0 1040 470" role="img" aria-label="Esquema animado de la línea">
-      <!-- estación del brazo -->
-      <rect x="700" y="20" width="320" height="250" rx="14" fill="none" stroke="var(--line)" stroke-dasharray="6 5"/>
-      <text x="712" y="40" class="svgsmall">Estación M4 · myCobot + vacío</text>
-      <rect x="712" y="86" width="56" height="50" rx="6" fill="var(--red)" opacity=".18" stroke="var(--red)"/>
-      <text x="740" y="152" text-anchor="middle" class="svgsmall">rojo</text>
-      <text id="binRed" x="740" y="117" text-anchor="middle" class="svgtext">0</text>
-      <rect x="947" y="86" width="56" height="50" rx="6" fill="var(--green)" opacity=".18" stroke="var(--green)"/>
-      <text x="975" y="152" text-anchor="middle" class="svgsmall">verde</text>
-      <text id="binGreen" x="975" y="117" text-anchor="middle" class="svgtext">0</text>
-      <line id="arm1" x1="860" y1="210" x2="860" y2="185" stroke="var(--arm)" stroke-width="12" stroke-linecap="round"/>
-      <circle cx="860" cy="210" r="18" fill="var(--arm)"/>
-      <circle id="armEnd" cx="860" cy="185" r="9" fill="var(--card)" stroke="var(--arm)" stroke-width="4"/>
-      <text id="armPose" x="860" y="248" text-anchor="middle" class="svgsmall">home</text>
-      <text id="vacTxt" x="1008" y="258" text-anchor="end" class="svgsmall">vacío OFF</text>
+    <svg viewBox="0 0 620 900" role="img" aria-label="Animated top view of the testbed line">
+      <!-- table -->
+      <rect x="20" y="20" width="580" height="860" rx="14" fill="var(--wood)"/>
+      <rect x="250" y="160" width="160" height="705" fill="var(--paper)"/>
+      <!-- robot station -->
+      <rect x="150" y="62" width="110" height="72" rx="8" fill="var(--binblue)"/>
+      <rect x="160" y="72" width="90" height="52" rx="5" fill="#173a9e"/>
+      <text x="205" y="152" text-anchor="middle" class="sm">blue bin · red parts</text>
+      <g id="binRedParts"></g>
+      <rect x="400" y="62" width="110" height="72" rx="8" fill="var(--binyellow)"/>
+      <rect x="410" y="72" width="90" height="52" rx="5" fill="#d9a800"/>
+      <text x="455" y="152" text-anchor="middle" class="sm">yellow bin · green parts</text>
+      <g id="binGreenParts"></g>
+      <text id="binRed" x="205" y="104" text-anchor="middle" class="lbl" fill="#fff" style="fill:#fff">0</text>
+      <text id="binGreen" x="455" y="104" text-anchor="middle" class="lbl" style="fill:#3a2c00">0</text>
+      <line id="armLink" x1="330" y1="60" x2="330" y2="92" stroke="var(--armline)" stroke-width="16" stroke-linecap="round"/>
+      <line id="armLinkIn" x1="330" y1="60" x2="330" y2="92" stroke="var(--arm)" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="330" cy="60" r="20" fill="var(--arm)" stroke="var(--armline)" stroke-width="3"/>
+      <circle cx="330" cy="60" r="7" fill="#222"/>
+      <circle id="armEnd" cx="330" cy="92" r="9" fill="var(--arm)" stroke="var(--armline)" stroke-width="3"/>
+      <text x="330" y="36" text-anchor="middle" class="sm">myCobot 280 Pi</text>
+      <text id="armPose" x="560" y="52" text-anchor="end" class="sm">arm: home</text>
+      <text id="vacTxt" x="560" y="68" text-anchor="end" class="sm">vacuum OFF</text>
 
-      <!-- carretera y marcas -->
-      <line x1="40" y1="380" x2="950" y2="380" stroke="var(--road)" stroke-width="16" stroke-linecap="round"/>
+      <!-- track and marks -->
+      <line x1="330" y1="175" x2="330" y2="865" stroke="var(--road)" stroke-width="22"/>
       <g id="marks"></g>
 
-      <!-- cruce -->
-      <g id="irA"><rect x="458" y="420" width="24" height="16" rx="3" fill="var(--muted)"/><line id="beamA" x1="470" y1="420" x2="470" y2="392" stroke="var(--yellow)" stroke-width="4" opacity="0"/><text x="470" y="452" text-anchor="middle" class="svgsmall">IR-A</text></g>
-      <g id="irB"><rect x="558" y="420" width="24" height="16" rx="3" fill="var(--muted)"/><line id="beamB" x1="570" y1="420" x2="570" y2="392" stroke="var(--yellow)" stroke-width="4" opacity="0"/><text x="570" y="452" text-anchor="middle" class="svgsmall">IR-B</text></g>
-      <circle cx="520" cy="330" r="7" fill="var(--ink)"/>
-      <line id="boom" x1="520" y1="330" x2="520" y2="425" stroke="var(--red)" stroke-width="8" stroke-linecap="round"/>
-      <rect x="586" y="250" width="30" height="80" rx="8" fill="#222"/>
-      <circle id="lR" cx="601" cy="266" r="9" fill="#4a1d1d"/>
-      <circle id="lY" cx="601" cy="290" r="9" fill="#4a3d10"/>
-      <circle id="lG" cx="601" cy="314" r="9" fill="#173d22"/>
-      <text id="barTxt" x="520" y="240" text-anchor="middle" class="svgsmall">barrera cerrada · 0°</text>
-
-      <!-- Alvik -->
-      <g id="alvik" transform="translate(70,380)">
-        <rect x="-28" y="-18" width="56" height="36" rx="9" fill="var(--alvik)"/>
-        <path id="alvikArrow" d="M14,-8 L26,0 L14,8 Z" fill="#fff"/>
-        <circle id="alvikPiece" cx="-4" cy="0" r="9" fill="#9aa3ad" stroke="#fff" stroke-width="2" opacity="0"/>
+      <!-- camera on tripod, looking at M4 -->
+      <g>
+        <polygon id="camCone" points="88,262 300,182 300,238" fill="var(--accent)" opacity=".08"/>
+        <polygon id="roi" points="302,180 358,180 358,240 302,240" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>
+        <rect x="56" y="246" width="40" height="30" rx="6" fill="#262a33"/>
+        <circle cx="90" cy="261" r="7" fill="#8fb4ff"/>
+        <line x1="76" y1="276" x2="76" y2="330" stroke="#262a33" stroke-width="4"/>
+        <text x="76" y="346" text-anchor="middle" class="sm">camera</text>
+        <text id="camTxt" x="76" y="362" text-anchor="middle" class="sm">idle</text>
       </g>
-      <circle id="armPiece" cx="0" cy="0" r="9" fill="#9aa3ad" stroke="#fff" stroke-width="2" opacity="0"/>
-      <text id="alvikTxt" x="70" y="350" text-anchor="middle" class="svgsmall">M1</text>
-      <text x="40" y="30" class="svgsmall" id="cycleTxt">ciclo 0</text>
+
+      <!-- gate crossing (left side, between M2 and M3) -->
+      <g>
+        <rect x="128" y="440" width="64" height="86" rx="6" fill="#f1f1ef" stroke="#c9c9c4"/>
+        <circle id="lR" cx="160" cy="458" r="9" fill="#5a2a2a"/>
+        <circle id="lY" cx="160" cy="483" r="9" fill="#5a4b1a"/>
+        <circle id="lG" cx="160" cy="508" r="9" fill="#1f4a2b"/>
+        <text x="160" y="542" text-anchor="middle" class="sm">traffic light</text>
+        <rect x="236" y="470" width="26" height="20" rx="3" fill="#2b5fbf"/>
+        <line id="boom" x1="249" y1="480" x2="380" y2="480" stroke="var(--red)" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="249" cy="480" r="6" fill="#222"/>
+        <text id="barTxt" x="468" y="484" class="sm">gate closed · 0°</text>
+        <rect x="205" y="527" width="30" height="20" rx="4" fill="#1d1d1d"/><rect x="229" y="531" width="8" height="12" rx="2" fill="#e0a21b"/>
+        <line id="beamA" x1="238" y1="537" x2="320" y2="537" stroke="var(--yellow)" stroke-width="4" opacity="0"/>
+        <text x="200" y="541" text-anchor="end" class="sm">IR-A</text>
+        <rect x="205" y="413" width="30" height="20" rx="4" fill="#1d1d1d"/><rect x="229" y="417" width="8" height="12" rx="2" fill="#e0a21b"/>
+        <line id="beamB" x1="238" y1="423" x2="320" y2="423" stroke="var(--yellow)" stroke-width="4" opacity="0"/>
+        <text x="200" y="427" text-anchor="end" class="sm">IR-B</text>
+      </g>
+
+      <!-- Alvik AGV -->
+      <g id="agv" transform="translate(330,800)">
+        <rect x="-27" y="-32" width="54" height="64" rx="8" fill="var(--agv)" stroke="#9aa6b8" stroke-width="2"/>
+        <rect x="-19" y="-6" width="38" height="26" rx="4" fill="var(--agvpanel)"/>
+        <path d="M-8,-20 L0,-29 L8,-20 Z" fill="#1d2330"/>
+        <circle id="agvPart" cx="0" cy="6" r="10" fill="#9aa3ad" stroke="#fff" stroke-width="2" opacity="0"/>
+      </g>
+      <circle id="armPart" cx="330" cy="92" r="8" fill="#9aa3ad" stroke="#fff" stroke-width="2" opacity="0"/>
+      <text id="agvTxt" x="372" y="800" class="sm">at M1</text>
+      <text id="cycleTxt" x="40" y="868" class="sm">completed cycles: 0</text>
     </svg>
     <div id="alarms"></div>
   </div>
 
-  <div class="grid3">
-    <div class="card"><h2>Estado</h2><div class="kv" id="state"></div></div>
-    <div class="card"><h2>KPI de la sesión</h2><div class="kv" id="kpi"></div></div>
-    <div class="card"><h2>Eventos</h2><ul id="log"></ul></div>
+  <div class="side">
+    <div class="card">
+      <h2>Camera · M4 station</h2>
+      <img id="camImg" alt="Live image of the M4 station camera with the ROI" hidden
+           style="width:100%; border-radius:8px; display:block; background:#000">
+      <div id="camNote" class="sm" style="color:var(--muted)">Camera image appears in LIVE mode with <code>--camara</code>.</div>
+    </div>
+    <div class="two">
+      <div class="card"><h2>Status</h2><div class="kv" id="state"></div></div>
+      <div class="card"><h2>Session KPIs</h2><div class="kv" id="kpi"></div></div>
+    </div>
+    <div class="card"><h2>Event log</h2><ul id="log"></ul></div>
   </div>
 </main>
 
 <script>
-// ---------------------------------------------------------------- geometría y tiempos (medidos en las pruebas reales)
-const MARK = { M1: 70, M2: 400, M3: 640, M4: 900 };
+// ---------------------------------------------------------------- geometry and times (measured on the real line)
+const MARK = { M1: 800, M2: 570, M3: 410, M4: 210 };
+const MARK_NAME = { M1: 'M1 · load', M2: 'M2 · wait for gate', M3: 'M3 · wait (return)', M4: 'M4 · pick station' };
 const LEG = { M1M2: 7.0, M2M4: 11.1, M4M3: 4.5, M3M1: 12.8, M1M4: 18.1, M2M3: 5.1, M3M4: 6.0, M2M1: 7.0, M4M2: 9.6 };
 const POSE = {
-  home: [860, 185], pick_approach_hi: [893, 330], pick_approach: [897, 355], pick: [900, 372],
-  place_red_approach: [790, 172], place_red: [740, 112], place_green_approach: [935, 172], place_green: [975, 112]
+  home: [330, 92], pick_approach_hi: [330, 185], pick_approach: [330, 200], pick: [330, 210],
+  place_red_approach: [262, 96], place_red: [205, 98], place_green_approach: [398, 96], place_green: [455, 98]
 };
 const POSE_T = { home: 2.9, pick_approach_hi: 2.9, pick_approach: 1.5, pick: 2.9, place_red_approach: 2.2,
   place_red: 3.5, place_green_approach: 2.2, place_green: 3.9 };
-const BAR_T = 0.9;          // 90 grados a 1 grado / 10 ms
+const BAR_T = 0.9;          // 90 degrees at 1 degree / 10 ms
 
-// ---------------------------------------------------------------- reloj (directo: real; simulación: escalado y pausable)
+// ---------------------------------------------------------------- clock (live: real; simulation: scaled, can pause)
 let mode = 'off', speed = 2, paused = false, simT = 0, lastReal = performance.now(), simRunning = false;
 const now = () => mode === 'sim' ? simT : performance.now() / 1000;
 
-// ---------------------------------------------------------------- estado
+// ---------------------------------------------------------------- state
 let S;
 function freshState() {
   return {
-    alvik: { x: MARK.M1, dir: 1, anim: null, at: 'M1', txt: 'parado en M1' },
+    agv: { y: MARK.M1, dir: 1, anim: null, txt: 'at M1' },
     bar: { angle: 0, anim: null, state: 'CLOSED' }, light: 'R', irA: false, irB: false,
     arm: { x: POSE.home[0], y: POSE.home[1], pose: 'home', anim: null, queue: [] },
-    vac: false, piece: null, bins: { red: 0, green: 0 }, cycle: 0,
-    kpi: { cycles: [], waits: [], dwell: [], picks: [] }, alarms: [], log: []
+    vac: false, part: null, bins: { red: 0, green: 0 }, cycle: 0,
+    cam: { txt: 'idle', color: null, busy: false },
+    kpi: { cycles: [], waits: [], dwell: [], picks: [], det: [] }, alarms: []
   };
 }
 S = freshState();
@@ -165,7 +208,7 @@ function animVal(an) {
   return { k, v: Array.isArray(an.from) ? an.from.map((f, i) => lerp(f, an.to[i], k)) : lerp(an.from, an.to, k) };
 }
 
-// ---------------------------------------------------------------- eventos (mismo formato que orquestador/logs/*.csv)
+// ---------------------------------------------------------------- events (same format as orquestador/logs/*.csv)
 function handle(ev, instant) {
   const f = ev.fuente, e = ev.evento || '', d = ev.detalle || '', dur = parseFloat(ev.duracion_s);
   log(ev);
@@ -173,13 +216,13 @@ function handle(ev, instant) {
   if (f === 'ALVIK') {
     const m = d.match(/(M\d)\s*->\s*(M\d)/);
     if (e === 'AVANZA' && m) {
-      S.alvik.anim = { from: S.alvik.x, to: MARK[m[2]], t0: now(), dur: T * (LEG[m[1] + m[2]] || 8) };
-      S.alvik.txt = `${m[1]} → ${m[2]}` + (d.includes('cruza') ? ' (cruza sin parar)' : '');
+      S.agv.anim = { from: S.agv.y, to: MARK[m[2]], t0: now(), dur: T * (LEG[m[1] + m[2]] || 8) };
+      S.agv.txt = `${m[1]} → ${m[2]}` + (d.includes('cruza') ? ' (pass-through)' : '');
     } else if (e === 'LLEGA') {
-      S.alvik.anim = null; S.alvik.x = MARK[d] ?? S.alvik.x; S.alvik.at = d; S.alvik.txt = `parado en ${d}`;
+      S.agv.anim = null; S.agv.y = MARK[d] ?? S.agv.y; S.agv.txt = `stopped at ${d}`;
     } else if (e === 'GIRO 180') {
-      S.alvik.dir = -S.alvik.dir; S.alvik.txt = `giró 180° en ${d}`;
-    } else if (e === 'FALLO') alarm(`Alvik: ${d}`);
+      S.agv.dir = -S.agv.dir; S.agv.txt = `turned 180° at ${d}`;
+    } else if (e === 'FALLO') alarm(`AGV fault: ${d}`);
   } else if (f === 'ARDUINO') {
     let m;
     if ((m = e.match(/^IR ([AB]) ([01])$/))) S['ir' + m[1]] = m[2] === '1';
@@ -187,10 +230,10 @@ function handle(ev, instant) {
     else if (e.startsWith('BARRIER OPENING')) { S.bar.state = 'OPENING'; S.bar.anim = { from: S.bar.angle, to: 90, t0: now(), dur: T * BAR_T }; }
     else if (e.startsWith('BARRIER CLOSING')) { S.bar.state = 'CLOSING'; S.bar.anim = { from: S.bar.angle, to: 0, t0: now(), dur: T * BAR_T }; }
     else if ((m = e.match(/^BARRIER (OPEN|CLOSED) angle=(\d+)/))) { S.bar.state = m[1]; S.bar.anim = null; S.bar.angle = +m[2]; }
-    else if (e.startsWith('BARRIER REOPEN')) alarm('Barrera reabierta por obstáculo');
+    else if (e.startsWith('BARRIER REOPEN')) alarm('Gate reopened: obstacle');
     else if (e === 'BUTTON PIECE') S.buttonFlash = now();
-    else if (e === 'PICK') { S.vac = true; if (S.piece) S.piece.where = 'arm'; }
-    else if (e === 'RELEASE') { S.vac = false; if (S.piece && S.piece.where === 'arm') { const c = S.piece.color; if (c in S.bins) S.bins[c]++; S.piece = null; } }
+    else if (e === 'PICK') { S.vac = true; if (S.part) S.part.where = 'arm'; }
+    else if (e === 'RELEASE') { S.vac = false; if (S.part && S.part.where === 'arm') { const c = S.part.color; if (c in S.bins) S.bins[c]++; S.part = null; } }
     else if (e === 'OFF') S.vac = false;
   } else if (f === 'PC->BRAZO' && e.startsWith('move ')) {
     S.arm.queue = e.slice(5).trim().split(/\s+/).map(t => t.split(':')[0]).filter(p => p in POSE);
@@ -204,15 +247,23 @@ function handle(ev, instant) {
       S.arm.anim = null; [S.arm.x, S.arm.y] = POSE[name]; S.arm.pose = name;
       nextArm();
     }
+  } else if (f === 'CAMARA') {
+    if (e === 'DETECTANDO') { S.cam.busy = true; S.cam.color = null; S.cam.txt = 'detecting…'; }
+    else if (e === 'COLOR') {
+      const c = d.split(/\s+/)[0], pct = (d.match(/\((\d+)%/) || [])[1];
+      S.cam = { busy: false, color: c, txt: `${c}${pct ? ' · ' + pct + '% of ROI' : ''}` };
+      if (S.part) S.part.color = c; else S.part = { where: 'agv', color: c };
+      if (!isNaN(dur)) S.kpi.det.push(dur);
+    }
   } else if (f === 'PC') {
-    if (e === 'PIEZA') S.piece = { where: 'alvik', color: '?' };
-    else if (e === 'PICK') { const c = (d.match(/pieza (\w+)/) || [])[1]; if (S.piece) S.piece.color = c; else S.piece = { where: 'alvik', color: c }; }
+    if (e === 'PIEZA') S.part = { where: 'agv', color: '?' };
+    else if (e === 'PICK') { const c = (d.match(/pieza (\w+)/) || [])[1]; if (S.part) S.part.color = c; else S.part = { where: 'agv', color: c }; }
     else if (e === 'ORDEN AVANZAR' && !isNaN(dur)) S.kpi.waits.push(dur);
     else if (e === 'BRAZO FUERA' && !isNaN(dur)) S.kpi.dwell.push(dur);
     else if (e === 'PICK COMPLETO' && !isNaN(dur)) S.kpi.picks.push(dur);
-    else if (e === 'VUELTA COMPLETA') { S.cycle++; if (!isNaN(dur)) S.kpi.cycles.push(dur); }
-    else if (e === 'ESPERA PIEZA') S.alvik.txt = 'esperando pieza en M1';
-    else if (e === 'ABORTADO' || e === 'AVISO' || e === 'FALLO') alarm(`${e}: ${d}`);
+    else if (e === 'VUELTA COMPLETA') { S.cycle++; if (!isNaN(dur)) S.kpi.cycles.push(dur); S.cam.busy = false; }
+    else if (e === 'ESPERA PIEZA') S.agv.txt = 'waiting for part at M1';
+    else if (e === 'ABORTADO' || e === 'AVISO' || e === 'FALLO') alarm(`${e === 'AVISO' ? 'Warning' : 'Aborted'}: ${d}`);
   }
 }
 
@@ -226,84 +277,132 @@ function nextArm() {
 
 function alarm(txt) { S.alarms.unshift(txt); if (S.alarms.length > 3) S.alarms.pop(); }
 
-const SRC_COLOR = { ALVIK: 'var(--alvik)', ARDUINO: 'var(--accent)', BRAZO: 'var(--arm)', 'PC->BRAZO': 'var(--arm)', PC: 'var(--warn)', 'PC->ARDUINO': 'var(--accent)' };
+// ---------------------------------------------------------------- event log in English
+const SRC = { ALVIK: ['AGV', 'var(--agvpanel)'], ARDUINO: ['ARDUINO', 'var(--accent)'], BRAZO: ['ARM', '#7a5cff'],
+  'PC->BRAZO': ['PC → ARM', '#7a5cff'], PC: ['PC', 'var(--warn)'], 'PC->ARDUINO': ['PC → ARDUINO', 'var(--accent)'],
+  CAMARA: ['CAMERA', '#0a84c6'] };
+const PC_TXT = {
+  'ESPERA PIEZA': 'Waiting for part at M1 (button)', 'PIEZA': 'Part loaded', 'ESPERA IR': 'Waiting for IR detection',
+  'IR DETECTA': 'IR detected the AGV, gate opening', 'BARRERA ABIERTA': 'Gate open (commanded angle)',
+  'BARRERA CERRADA': 'Gate closed behind the AGV', 'BRAZO FUERA': 'Arm clear of the AGV with the part: AGV may leave',
+  'VUELTA COMPLETA': 'Cycle complete', 'PAUSA M4': 'Pause at M4'
+};
+function eventText(ev) {
+  const f = ev.fuente, e = ev.evento || '', d = ev.detalle || '';
+  const dur = ev.duracion_s ? ` (${(+ev.duracion_s).toFixed(1)} s)` : '';
+  if (f === 'ALVIK') {
+    const m = d.match(/(M\d)\s*->\s*(M\d)/);
+    if (e === 'AVANZA' && m) return `Move ${m[1]} → ${m[2]}${d.includes('cruza') ? ' (pass-through)' : ''}`;
+    if (e === 'LLEGA') return `Arrived at ${d}${dur}`;
+    if (e === 'GIRO 180') return `Turn 180° at ${d}${dur}`;
+    if (e === 'FALLO') return `FAULT: ${d}`;
+  }
+  if (f === 'PC') {
+    if (e === 'ORDEN AVANZAR') return `GO: ${(+ev.duracion_s || 0).toFixed(1)} s after IR detection`;
+    if (e === 'PICK') return `Pick ${(d.match(/pieza (\w+)/) || [])[1] || ''} part (color from ${d.includes('camara') ? 'camera' : 'settings'})`;
+    if (e === 'PICK COMPLETO') return `Place done: ${d.split(',')[0]} part in its bin${dur}`;
+    if (e === 'ABORTADO') return `ABORTED: ${d}`;
+    if (e === 'AVISO') return `WARNING: ${d}`;
+    if (PC_TXT[e]) return PC_TXT[e] + dur;
+  }
+  if (f === 'CAMARA') {
+    if (e === 'DETECTANDO') return 'Detecting part color in the ROI';
+    if (e === 'COLOR') return `Color: ${d.split(/\s+/)[0]} (${(d.match(/\((\d+)%/) || [])[1] || '?'}% of ROI)${dur}`;
+  }
+  if (f === 'BRAZO' && e.startsWith('STEP ')) return `At ${e.split(/\s+/)[1]}`;
+  if (f === 'PC->ARDUINO') return { p: 'vacuum ON (p)', r: 'vacuum release (r)', o: 'vacuum OFF (o)' }[e] || e;
+  return `${e} ${d}${dur}`.trim();
+}
 function log(ev) {
   const li = document.createElement('li');
   const t = (ev.hora || '').slice(11, 19) || new Date().toTimeString().slice(0, 8);
+  const [src, col] = SRC[ev.fuente] || [ev.fuente, 'var(--ink)'];
   const isAlarm = /ABORTADO|FALLO|AVISO|REOPEN/.test(ev.evento || '');
-  const dur = ev.duracion_s ? ` (${(+ev.duracion_s).toFixed(1)} s)` : '';
-  li.innerHTML = `<span class="t">${t}</span><span class="src" style="color:${SRC_COLOR[ev.fuente] || 'var(--ink)'}">${ev.fuente}</span>`
-    + `<span class="${isAlarm ? 'alarm' : ''}"></span>`;
-  li.lastChild.textContent = `${ev.evento} ${ev.detalle || ''}${dur}`;
+  li.innerHTML = `<span class="t">${t}</span><span class="src" style="color:${col}"></span><span class="${isAlarm ? 'alarm' : ''}"></span>`;
+  li.children[1].textContent = src;
+  li.children[2].textContent = eventText(ev);
   const ul = document.getElementById('log');
   ul.prepend(li);
   while (ul.children.length > 300) ul.lastChild.remove();
 }
 
-// ---------------------------------------------------------------- dibujo
+// ---------------------------------------------------------------- drawing
 const $ = id => document.getElementById(id);
 (function drawMarks() {
   const g = $('marks');
-  for (const [n, x] of Object.entries(MARK)) {
-    g.insertAdjacentHTML('beforeend', `<rect x="${x - 7}" y="372" width="14" height="16" fill="var(--mark)"/>`
-      + `<text x="${x}" y="410" text-anchor="middle" class="svgtext">${n}</text>`);
+  for (const [n, y] of Object.entries(MARK)) {
+    g.insertAdjacentHTML('beforeend', n === 'M2'
+      ? `<rect x="315" y="${y - 6}" width="30" height="12" fill="var(--mark)"/>`
+      : n === 'M4' ? `<circle cx="330" cy="${y - 7}" r="6" fill="var(--mark)"/><circle cx="330" cy="${y + 7}" r="6" fill="var(--mark)"/>`
+      : `<circle cx="330" cy="${y}" r="7" fill="var(--mark)"/>`);
+    g.insertAdjacentHTML('beforeend', `<text x="468" y="${y + 4}" class="lbl">${MARK_NAME[n]}</text>`);
   }
 })();
-const PIECE_FILL = { red: 'var(--red)', green: 'var(--green)' };
+const PART_FILL = { red: 'var(--red)', green: 'var(--green)' };
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const fmt = (v, u = ' s') => v == null ? '—' : v.toFixed(1) + u;
+function drawBin(id, n, color, x0) {
+  const g = $(id); let h = '';
+  for (let i = 0; i < Math.min(n, 8); i++) h += `<rect x="${x0 + (i % 4) * 20}" y="${78 + Math.floor(i / 4) * 22}" width="15" height="15" rx="2" fill="${color}" stroke="#fff"/>`;
+  g.innerHTML = h;
+}
 
 function render() {
-  // Alvik
-  const av = animVal(S.alvik.anim);
-  if (av) { S.alvik.x = av.v; if (av.k >= 1 && mode === 'sim') { /* espera a LLEGA */ } }
-  $('alvik').setAttribute('transform', `translate(${S.alvik.x},380) scale(${S.alvik.dir},1)`);
-  $('alvikTxt').setAttribute('x', S.alvik.x); $('alvikTxt').textContent = S.alvik.txt;
-  // barrera
+  // AGV
+  const av = animVal(S.agv.anim); if (av) S.agv.y = av.v;
+  $('agv').setAttribute('transform', `translate(330,${S.agv.y}) scale(1,${S.agv.dir})`);
+  $('agvTxt').setAttribute('y', S.agv.y + 4); $('agvTxt').textContent = S.agv.txt;
+  $('agvTxt').setAttribute('x', 366);
+  // gate: 0 deg = across the track (pointing right), 90 deg = raised (pointing up)
   const bv = animVal(S.bar.anim); if (bv) S.bar.angle = bv.v;
   const r = S.bar.angle * Math.PI / 180;
-  $('boom').setAttribute('x2', 520 + 95 * Math.sin(r)); $('boom').setAttribute('y2', 330 + 95 * Math.cos(r));
+  $('boom').setAttribute('x2', 249 + 131 * Math.cos(r)); $('boom').setAttribute('y2', 480 - 131 * Math.sin(r));
   $('boom').setAttribute('stroke', S.bar.state === 'OPEN' ? 'var(--green)' : S.bar.state === 'CLOSED' ? 'var(--red)' : 'var(--yellow)');
-  const BN = { CLOSED: 'cerrada', OPENING: 'abriéndose', OPEN: 'abierta', CLOSING: 'cerrándose' };
-  $('barTxt').textContent = `barrera ${BN[S.bar.state]} · ${Math.round(S.bar.angle)}°`;
-  $('lR').setAttribute('fill', S.light === 'R' ? 'var(--red)' : '#4a1d1d');
-  $('lY').setAttribute('fill', S.light === 'Y' ? 'var(--yellow)' : '#4a3d10');
-  $('lG').setAttribute('fill', S.light === 'G' ? 'var(--green)' : '#173d22');
+  const BN = { CLOSED: 'closed', OPENING: 'opening', OPEN: 'open', CLOSING: 'closing' };
+  $('barTxt').textContent = `gate ${BN[S.bar.state]} · ${Math.round(S.bar.angle)}°`;
+  $('lR').setAttribute('fill', S.light === 'R' ? 'var(--red)' : '#5a2a2a');
+  $('lY').setAttribute('fill', S.light === 'Y' ? 'var(--yellow)' : '#5a4b1a');
+  $('lG').setAttribute('fill', S.light === 'G' ? 'var(--green)' : '#1f4a2b');
   $('beamA').setAttribute('opacity', S.irA ? 1 : 0); $('beamB').setAttribute('opacity', S.irB ? 1 : 0);
-  // brazo
+  // arm
   const a = S.arm, armv = animVal(a.anim);
   if (armv) { [a.x, a.y] = armv.v; if (armv.k >= 1) { a.pose = a.anim.name; if (a.instant) { a.queue.shift(); a.anim = null; nextArm(); } } }
-  $('arm1').setAttribute('x2', a.x); $('arm1').setAttribute('y2', a.y);
+  for (const id of ['armLink', 'armLinkIn']) { $(id).setAttribute('x2', a.x); $(id).setAttribute('y2', a.y); }
   $('armEnd').setAttribute('cx', a.x); $('armEnd').setAttribute('cy', a.y);
-  $('armEnd').setAttribute('fill', S.vac ? 'var(--accent)' : 'var(--card)');
-  $('armPose').textContent = a.anim ? `→ ${a.anim.name}` : a.pose;
-  $('vacTxt').textContent = S.vac ? 'vacío ON' : 'vacío OFF';
-  // pieza
-  const p = S.piece;
-  $('alvikPiece').setAttribute('opacity', p && p.where === 'alvik' ? 1 : 0);
-  $('armPiece').setAttribute('opacity', p && p.where === 'arm' ? 1 : 0);
-  const fill = p ? (PIECE_FILL[p.color] || '#9aa3ad') : '#9aa3ad';
-  $('alvikPiece').setAttribute('fill', fill); $('armPiece').setAttribute('fill', fill);
-  $('armPiece').setAttribute('cx', a.x); $('armPiece').setAttribute('cy', a.y + 14);
+  $('armEnd').setAttribute('fill', S.vac ? 'var(--accent)' : 'var(--arm)');
+  $('armPose').textContent = 'arm: ' + (a.anim ? `→ ${a.anim.name}` : a.pose);
+  $('vacTxt').textContent = S.vac ? 'vacuum ON' : 'vacuum OFF';
+  // part
+  const p = S.part, fill = p ? (PART_FILL[p.color] || '#9aa3ad') : '#9aa3ad';
+  $('agvPart').setAttribute('opacity', p && p.where === 'agv' ? 1 : 0);
+  $('armPart').setAttribute('opacity', p && p.where === 'arm' ? 1 : 0);
+  $('agvPart').setAttribute('fill', fill); $('armPart').setAttribute('fill', fill);
+  $('armPart').setAttribute('cx', a.x); $('armPart').setAttribute('cy', a.y);
   $('binRed').textContent = S.bins.red; $('binGreen').textContent = S.bins.green;
-  $('cycleTxt').textContent = `ciclos completos: ${S.cycle}`;
-  // paneles
-  const LN = { R: ['var(--red)', 'rojo'], Y: ['var(--yellow)', 'amarillo'], G: ['var(--green)', 'verde'] };
+  drawBin('binRedParts', S.bins.red, 'var(--red)', 165); drawBin('binGreenParts', S.bins.green, 'var(--green)', 415);
+  // camera
+  const camCol = S.cam.busy ? 'var(--yellow)' : S.cam.color ? (PART_FILL[S.cam.color] || 'var(--accent)') : 'var(--accent)';
+  $('roi').setAttribute('stroke', camCol); $('camCone').setAttribute('fill', camCol);
+  $('camCone').setAttribute('opacity', S.cam.busy ? 0.22 : 0.08);
+  $('camTxt').textContent = S.cam.txt;
+  $('cycleTxt').textContent = `completed cycles: ${S.cycle}`;
+  // panels
+  const LN = { R: ['var(--red)', 'red'], Y: ['var(--yellow)', 'yellow'], G: ['var(--green)', 'green'] };
   const btn = S.buttonFlash && now() - S.buttonFlash < 1.5;
   $('state').innerHTML = [
-    ['Alvik', S.alvik.txt], ['Barrera', `${BN[S.bar.state]} (${Math.round(S.bar.angle)}°)`],
-    ['Semáforo', `<span class="dot" style="background:${LN[S.light][0]}"></span>${LN[S.light][1]}`],
-    ['IR-A / IR-B', `${S.irA ? 'detecta' : '—'} / ${S.irB ? 'detecta' : '—'}`],
-    ['Brazo', a.anim ? `moviendo a ${a.anim.name}` : a.pose], ['Vacío', S.vac ? 'encendido' : 'apagado'],
-    ['Pieza', p ? `${p.color === '?' ? 'sin identificar' : p.color} (${{ alvik: 'en el Alvik', arm: 'en la ventosa' }[p.where]})` : '—'],
-    ['Pulsador', btn ? '<b>pulsado</b>' : '—']
+    ['AGV (Alvik)', S.agv.txt], ['Gate', `${BN[S.bar.state]} (${Math.round(S.bar.angle)}°)`],
+    ['Traffic light', `<span class="dot" style="background:${LN[S.light][0]}"></span>${LN[S.light][1]}`],
+    ['IR-A / IR-B', `${S.irA ? 'detect' : '—'} / ${S.irB ? 'detect' : '—'}`],
+    ['Camera', S.cam.txt], ['Robot arm', a.anim ? `moving to ${a.anim.name}` : a.pose], ['Vacuum', S.vac ? 'ON' : 'OFF'],
+    ['Part', p ? `${p.color === '?' ? 'unknown color' : p.color} (${{ agv: 'on AGV', arm: 'on suction cup' }[p.where]})` : '—'],
+    ['Part button', btn ? '<b>pressed</b>' : '—']
   ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
   const K = S.kpi;
   $('kpi').innerHTML = [
-    ['Ciclos completos', S.cycle], ['Tiempo medio de ciclo', fmt(mean(K.cycles))],
-    ['Espera en el cruce (desde el IR)', fmt(mean(K.waits))], ['Alvik parado en M4 por el pick', fmt(mean(K.dwell))],
-    ['Pick and place completo', fmt(mean(K.picks))], ['Piezas rojo / verde', `${S.bins.red} / ${S.bins.green}`],
-    ['Clasificación correcta', '— (falta la cámara)']
+    ['Completed cycles', S.cycle], ['Mean cycle time', fmt(mean(K.cycles))],
+    ['Gate wait (from IR)', fmt(mean(K.waits))], ['AGV dwell at M4', fmt(mean(K.dwell))],
+    ['Pick & place time', fmt(mean(K.picks))], ['Camera detection time', fmt(mean(K.det))],
+    ['Parts red / green', `${S.bins.red} / ${S.bins.green}`], ['Sorting accuracy', '— (needs ground truth)']
   ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
   $('alarms').textContent = S.alarms.length ? '⚠ ' + S.alarms[0] : '';
 }
@@ -316,12 +415,12 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-// ---------------------------------------------------------------- modo
+// ---------------------------------------------------------------- mode
 function setMode(m, txt) {
   mode = m;
   const b = $('mode');
   b.className = 'badge ' + (m === 'live' ? 'live' : m === 'sim' ? 'sim' : 'off');
-  b.textContent = m === 'live' ? 'EN DIRECTO' : m === 'sim' ? 'SIMULACIÓN' : 'DESCONECTADO';
+  b.textContent = m === 'live' ? 'LIVE' : m === 'sim' ? 'SIMULATION' : 'OFFLINE';
   $('simControls').hidden = m !== 'sim';
   if (txt !== undefined) $('info').textContent = txt;
 }
@@ -332,16 +431,27 @@ function startLive() {
   es.addEventListener('hello', e => {
     hello = true; S = freshState(); $('log').innerHTML = '';
     const i = JSON.parse(e.data || '{}');
-    setMode('live', `orquestador: ${i.vueltas ?? '?'} vuelta(s)${i.pick ? ', pick ' + (i.colores || []).join('/') : ''} · espera tras IR ${i.espera_ir ?? '?'} s · ${i.registro || ''}`);
+    const colors = i.camara ? 'colors from camera' : i.pick ? 'colors ' + (i.colores || []).join('/') : 'no pick';
+    setMode('live', `orchestrator: ${i.vueltas ?? '?'} cycle(s) · ${colors} · go ${i.espera_ir ?? '?'} s after IR · ${i.registro || ''}`);
+    const img = $('camImg');
+    if (i.camara) {
+      img.onerror = () => { img.hidden = true; $('camNote').textContent = 'Camera stream not available (orchestrator stopped?).'; };
+      img.onload = () => { img.hidden = false; };
+      img.src = '/camera.mjpg?t=' + Date.now();
+      $('camNote').textContent = 'Live image: ROI outline and color read on every frame (the decision needs 5 equal frames).';
+    } else {
+      img.hidden = true; img.removeAttribute('src');
+      $('camNote').textContent = 'Camera not enabled in this run (start the orchestrator with --camara).';
+    }
   });
   es.onmessage = e => { const ev = JSON.parse(e.data); handle(ev, !!ev.historico); };
   es.onerror = () => {
-    if (!hello) { es.close(); startSim('No hay orquestador en marcha: simulación con los tiempos reales medidos.'); }
-    else setMode('off', 'El orquestador ha terminado (se muestra el último estado). Se reconecta solo si vuelves a lanzarlo.');
+    if (!hello) { es.close(); startSim('No orchestrator running: simulation with the times measured on the real line.'); }
+    else setMode('off', 'The orchestrator has finished (showing the last state). It reconnects when you run it again.');
   };
 }
 
-// ---------------------------------------------------------------- simulación (tiempos de recorrido_20261129_022608.csv)
+// ---------------------------------------------------------------- simulation (times from recorrido_20261129_022608.csv)
 let pieceWaiter = null;
 function wait(sec) {
   const end = simT + sec;
@@ -360,16 +470,16 @@ function waitPiece() {
 
 async function simLap(c) {
   const t0 = simT;
-  E('PC', 'ESPERA PIEZA', 'pulsador "hay pieza" o ENTER');
+  E('PC', 'ESPERA PIEZA');
   await waitPiece();
   E('ARDUINO', 'BUTTON PIECE'); E('PC', 'PIEZA', 'pulsador');
-  // ida: M1 -> M2, barrera (IR-A), M2 -> M4 cruzando M3
+  // outbound: M1 -> M2, gate (IR-A), M2 -> M4 passing M3
   await run([
     [0, () => E('ALVIK', 'AVANZA', 'M1 -> M2: FOLLOW')],
     [6.2, () => { E('ARDUINO', 'IR A 1'); E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER OPENING by=A'); }],
     [7.0, () => E('ALVIK', 'LLEGA', 'M2', 7.0)],
     [7.4, () => { E('ARDUINO', 'LIGHT G'); E('ARDUINO', 'BARRIER OPEN angle=90'); }],
-    [9.2, () => { E('PC', 'ORDEN AVANZAR', '3.0 s tras detectar IR-A', 3.0); E('ALVIK', 'AVANZA', 'M2 -> M4 (cruza sin parar): FOLLOW 3 1'); }],
+    [9.2, () => { E('PC', 'ORDEN AVANZAR', '', 3.0); E('ALVIK', 'AVANZA', 'M2 -> M4 (cruza sin parar): FOLLOW 3 1'); }],
     [12.1, () => E('ARDUINO', 'IR A 0')],
     [14.1, () => E('ARDUINO', 'IR B 1')],
     [15.1, () => { E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER CLOSING by=B'); }],
@@ -377,8 +487,12 @@ async function simLap(c) {
     [17.3, () => E('ARDUINO', 'IR B 0')],
     [20.3, () => E('ALVIK', 'LLEGA', 'M4', 11.1)]
   ]);
-  // pick en M4
-  E('PC', 'PICK', `pieza ${c} (color fijado por --colores, sin camara)`);
+  // camera at M4
+  E('CAMARA', 'DETECTANDO');
+  await wait(0.6);
+  E('CAMARA', 'COLOR', `${c} (42% de la ROI)`, 0.6);
+  // pick
+  E('PC', 'PICK', `pieza ${c} (color: camara)`);
   E('PC->BRAZO', 'move home:15 pick_approach_hi:15 pick:10');
   await run([
     [0.9, () => E('BRAZO', 'STEP home')], [3.8, () => E('BRAZO', 'STEP pick_approach_hi')],
@@ -388,8 +502,8 @@ async function simLap(c) {
   E('PC->BRAZO', 'move pick_approach_hi:10');
   await wait(2.9);
   E('BRAZO', 'STEP pick_approach_hi');
-  E('PC', 'BRAZO FUERA', 'pieza cogida y brazo en pick_approach_hi: el Alvik puede volver', 11.2);
-  // el brazo deja la pieza mientras el Alvik vuelve
+  E('PC', 'BRAZO FUERA', '', 11.8);
+  // the arm places the part while the AGV goes back
   const armDone = run([
     [0, () => E('PC->BRAZO', `move place_${c}_approach:15 place_${c}:10`)],
     [2.2, () => E('BRAZO', `STEP place_${c}_approach`)],
@@ -398,13 +512,13 @@ async function simLap(c) {
     [10.8, () => E('BRAZO', `STEP place_${c}_approach`)],
     [13.7, () => { E('BRAZO', 'STEP home'); E('PC', 'PICK COMPLETO', `${c}, brazo en home`, 24.9); }]
   ]);
-  // vuelta: giro, M4 -> M3, barrera (IR-B), M3 -> M1 cruzando M2, giro
+  // return: turn, M4 -> M3, gate (IR-B), M3 -> M1 passing M2, turn
   await run([
     [2.1, () => { E('ALVIK', 'GIRO 180', 'M4', 2.1); E('ALVIK', 'AVANZA', 'M4 -> M3: FOLLOW'); }],
     [5.3, () => { E('ARDUINO', 'IR B 1'); E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER OPENING by=B'); }],
     [6.5, () => { E('ARDUINO', 'LIGHT G'); E('ARDUINO', 'BARRIER OPEN angle=90'); }],
     [6.6, () => E('ALVIK', 'LLEGA', 'M3', 4.5)],
-    [8.3, () => { E('PC', 'ORDEN AVANZAR', '3.0 s tras detectar IR-B', 3.0); E('ALVIK', 'AVANZA', 'M3 -> M1 (cruza sin parar): FOLLOW 3 1'); }],
+    [8.3, () => { E('PC', 'ORDEN AVANZAR', '', 3.0); E('ALVIK', 'AVANZA', 'M3 -> M1 (cruza sin parar): FOLLOW 3 1'); }],
     [10.4, () => E('ARDUINO', 'IR B 0')],
     [12.4, () => E('ARDUINO', 'IR A 1')],
     [13.4, () => { E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER CLOSING by=A'); }],
@@ -419,27 +533,26 @@ async function simLap(c) {
 
 async function simLoop() {
   simRunning = true;
-  let i = 0;
-  for (;;) {
+  for (let i = 0; ; i++) {
     const cols = $('colors').value.split(',');
     await simLap(cols[i % cols.length]);
-    i++;
   }
 }
 
 function startSim(txt) {
   setMode('sim', txt);
+  $('camNote').textContent = 'Simulation: the live camera image is shown in LIVE mode (python orquestador/recorrido.py ... --camara).';
   $('btnStart').onclick = () => { $('btnStart').disabled = true; $('btnPause').disabled = false; simLoop(); };
-  $('btnPause').onclick = () => { paused = !paused; $('btnPause').textContent = paused ? 'Seguir' : 'Pausa'; };
+  $('btnPause').onclick = () => { paused = !paused; $('btnPause').textContent = paused ? 'Resume' : 'Pause'; };
   $('btnPiece').onclick = () => { if (pieceWaiter) { const f = pieceWaiter; pieceWaiter = null; f(); } };
   $('speed').onchange = e => { speed = +e.target.value; };
   $('btnReset').onclick = () => location.reload();
 }
 
-// ---------------------------------------------------------------- arranque
+// ---------------------------------------------------------------- start
 requestAnimationFrame(frame);
 if (location.protocol.startsWith('http')) startLive();
-else startSim('Abierta como archivo: simulación con los tiempos reales medidos. Para ver la línea real, abre la dirección que da el orquestador.');
+else startSim('Opened as a file: simulation with the times measured on the real line. For the live line, open the address printed by the orchestrator.');
 </script>
 </body>
 </html>

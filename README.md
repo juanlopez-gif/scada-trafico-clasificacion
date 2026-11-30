@@ -56,3 +56,8 @@ equipo, los KPI de la sesión y la lista de eventos.
   tiempos medidos el 2026-11-29 (`orquestador/logs/recorrido_20261129_022608.csv`): Iniciar, pausa, velocidad, pieza manual o
   automática y colores.
 - Simulador de pruebas sin hardware: `orquestador/sim/` (ver su README).
+
+## Cámara (color de la pieza en M4)
+
+`camara/roi_tool.py` para marcar a mano la ROI (4 puntos, se guarda en `camara/camara.json`) y `--camara` en `recorrido.py`
+para que en M4 la cámara decida el color antes del pick. Detalles en `camara/README.md`.
