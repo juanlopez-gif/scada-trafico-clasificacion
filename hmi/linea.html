@@ -60,6 +60,11 @@ svg { width: 100%; height: auto; display: block; }
 #log .src { display: inline-block; min-width: 92px; font-weight: 700; }
 #log .alarm { color: var(--bad); font-weight: 700; }
 #alarms { color: var(--bad); font-weight: 600; min-height: 1.2em; margin-top: 6px; }
+.ops { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ops button { flex: 1 1 160px; }
+button.red { background: var(--red); border-color: var(--red); color: #fff; }
+button.green { background: var(--green); border-color: var(--green); color: #fff; }
+#opMsg { font-weight: 600; }
 .lbl { font: 600 13px "Segoe UI", sans-serif; fill: var(--ink); }
 .sm { font: 12px "Segoe UI", sans-serif; fill: var(--muted); }
 .tiny { font: 11px "Segoe UI", sans-serif; fill: #333; }
@@ -156,6 +161,25 @@ svg { width: 100%; height: auto; display: block; }
   </div>
 
   <div class="side">
+    <div class="card" id="opCard" hidden>
+      <h2>Operator</h2>
+      <div id="opMsg">Waiting for the orchestrator…</div>
+      <div class="ops">
+        <button class="red" data-start="red">Start cycle · RED part</button>
+        <button class="green" data-start="green">Start cycle · GREEN part</button>
+        <button data-start="unknown">Start · color not declared</button>
+        <button data-finish>Finish &amp; close</button>
+      </div>
+      <h2 style="margin-top:12px">Maintenance · only while the AGV waits at M1</h2>
+      <div class="ops">
+        <button data-cmd="gate" data-action="open">Open gate</button>
+        <button data-cmd="gate" data-action="close">Close gate</button>
+        <button data-cmd="vacuum" data-action="on">Vacuum ON</button>
+        <button data-cmd="vacuum" data-action="off">Vacuum OFF</button>
+      </div>
+      <div class="sm" style="color:var(--muted); margin-top:8px">The declared color is the ground truth for the sorting
+        accuracy KPI. The physical "part" button starts a cycle without declared color.</div>
+    </div>
     <div class="card">
       <h2>Camera · M4 station</h2>
       <img id="camImg" alt="Live image of the M4 station camera with the ROI" hidden
@@ -195,8 +219,8 @@ function freshState() {
     bar: { angle: 0, anim: null, state: 'CLOSED' }, light: 'R', irA: false, irB: false,
     arm: { x: POSE.home[0], y: POSE.home[1], pose: 'home', anim: null, queue: [] },
     vac: false, part: null, bins: { red: 0, green: 0 }, cycle: 0,
-    cam: { txt: 'idle', color: null, busy: false },
-    kpi: { cycles: [], waits: [], dwell: [], picks: [], det: [] }, alarms: []
+    cam: { txt: 'idle', color: null, busy: false }, waiting: false, finished: false,
+    kpi: { cycles: [], waits: [], dwell: [], picks: [], det: [], grades: [] }, alarms: []
   };
 }
 S = freshState();
@@ -230,6 +254,8 @@ function handle(ev, instant) {
     else if (e.startsWith('BARRIER OPENING')) { S.bar.state = 'OPENING'; S.bar.anim = { from: S.bar.angle, to: 90, t0: now(), dur: T * BAR_T }; }
     else if (e.startsWith('BARRIER CLOSING')) { S.bar.state = 'CLOSING'; S.bar.anim = { from: S.bar.angle, to: 0, t0: now(), dur: T * BAR_T }; }
     else if ((m = e.match(/^BARRIER (OPEN|CLOSED) angle=(\d+)/))) { S.bar.state = m[1]; S.bar.anim = null; S.bar.angle = +m[2]; }
+    else if (e === 'LIGHT BLINK') S.blink = true;
+    else if (e === 'LIGHT BLINK OFF') S.blink = false;
     else if (e.startsWith('BARRIER REOPEN')) alarm('Gate reopened: obstacle');
     else if (e === 'BUTTON PIECE') S.buttonFlash = now();
     else if (e === 'PICK') { S.vac = true; if (S.part) S.part.where = 'arm'; }
@@ -254,15 +280,25 @@ function handle(ev, instant) {
       S.cam = { busy: false, color: c, txt: `${c}${pct ? ' · ' + pct + '% of ROI' : ''}` };
       if (S.part) S.part.color = c; else S.part = { where: 'agv', color: c };
       if (!isNaN(dur)) S.kpi.det.push(dur);
+    } else if (e === 'SIN PIEZA') {
+      S.cam = { busy: false, color: null, txt: 'no part detected' };
+      alarm('No part detected at M4: the AGV returns to M1');
     }
+  } else if (f === 'OPERADOR' && e === 'COLOR REAL') {
+    if (S.part) S.part.truth = d; else S.part = { where: 'agv', color: '?', truth: d };
+  } else if (f === 'HMI') {
+    // maintenance commands are logged only
   } else if (f === 'PC') {
-    if (e === 'PIEZA') S.part = { where: 'agv', color: '?' };
+    if (e === 'PIEZA') { S.part = { where: 'agv', color: '?' }; S.waiting = false; }
+    else if (e === 'FIN') { S.waiting = false; S.finished = true; }
+    else if (e === 'CLASIFICACION') S.kpi.grades.push(d.split(/\s+/)[0]);
     else if (e === 'PICK') { const c = (d.match(/pieza (\w+)/) || [])[1]; if (S.part) S.part.color = c; else S.part = { where: 'agv', color: c }; }
     else if (e === 'ORDEN AVANZAR' && !isNaN(dur)) S.kpi.waits.push(dur);
     else if (e === 'BRAZO FUERA' && !isNaN(dur)) S.kpi.dwell.push(dur);
     else if (e === 'PICK COMPLETO' && !isNaN(dur)) S.kpi.picks.push(dur);
     else if (e === 'VUELTA COMPLETA') { S.cycle++; if (!isNaN(dur)) S.kpi.cycles.push(dur); S.cam.busy = false; }
-    else if (e === 'ESPERA PIEZA') S.agv.txt = 'waiting for part at M1';
+    else if (e === 'ESPERA PIEZA') { S.agv.txt = 'waiting for operator at M1'; S.waiting = true; }
+    else if (e === 'AVISO' && d.startsWith('no hay pieza')) { /* already shown by the camera event */ }
     else if (e === 'ABORTADO' || e === 'AVISO' || e === 'FALLO') alarm(`${e === 'AVISO' ? 'Warning' : 'Aborted'}: ${d}`);
   }
 }
@@ -280,13 +316,22 @@ function alarm(txt) { S.alarms.unshift(txt); if (S.alarms.length > 3) S.alarms.p
 // ---------------------------------------------------------------- event log in English
 const SRC = { ALVIK: ['AGV', 'var(--agvpanel)'], ARDUINO: ['ARDUINO', 'var(--accent)'], BRAZO: ['ARM', '#7a5cff'],
   'PC->BRAZO': ['PC → ARM', '#7a5cff'], PC: ['PC', 'var(--warn)'], 'PC->ARDUINO': ['PC → ARDUINO', 'var(--accent)'],
-  CAMARA: ['CAMERA', '#0a84c6'] };
+  CAMARA: ['CAMERA', '#0a84c6'], OPERADOR: ['OPERATOR', 'var(--ok)'], HMI: ['HMI', 'var(--ok)'] };
 const PC_TXT = {
   'ESPERA PIEZA': 'Waiting for part at M1 (button)', 'PIEZA': 'Part loaded', 'ESPERA IR': 'Waiting for IR detection',
   'IR DETECTA': 'IR detected the AGV, gate opening', 'BARRERA ABIERTA': 'Gate open (commanded angle)',
   'BARRERA CERRADA': 'Gate closed behind the AGV', 'BRAZO FUERA': 'Arm clear of the AGV with the part: AGV may leave',
-  'VUELTA COMPLETA': 'Cycle complete', 'PAUSA M4': 'Pause at M4'
+  'VUELTA COMPLETA': 'Cycle complete', 'PAUSA M4': 'Pause at M4', 'FIN': 'Finished by the operator',
+  'SIN PICK': 'No pick: the AGV returns to M1'
 };
+function gradeText(d) {
+  let m;
+  if ((m = d.match(/^OK \((\w+)\)/))) return `Classification CORRECT (${m[1]})`;
+  if ((m = d.match(/^ERROR \(real (\w+), camara (\w+)\)/))) return `Classification WRONG (true ${m[1]}, camera ${m[2]})`;
+  if ((m = d.match(/^NO DETECTADA \(real (\w+)\)/))) return `Part MISSED (true ${m[1]}, camera saw no part)`;
+  if ((m = d.match(/^SIN VERDAD \(camara: (.+)\)/))) return `No ground truth (camera: ${m[1] === 'sin pieza' ? 'no part' : m[1]})`;
+  return d;
+}
 function eventText(ev) {
   const f = ev.fuente, e = ev.evento || '', d = ev.detalle || '';
   const dur = ev.duracion_s ? ` (${(+ev.duracion_s).toFixed(1)} s)` : '';
@@ -298,6 +343,9 @@ function eventText(ev) {
     if (e === 'FALLO') return `FAULT: ${d}`;
   }
   if (f === 'PC') {
+    if (e === 'ESPERA PIEZA') return 'AGV at M1: waiting for the operator (HMI start/finish or part button)';
+    if (e === 'PIEZA') return `Cycle started (${d === 'HMI' ? 'HMI' : d === 'pulsador' ? 'part button' : d})`;
+    if (e === 'CLASIFICACION') return gradeText(d);
     if (e === 'ORDEN AVANZAR') return `GO: ${(+ev.duracion_s || 0).toFixed(1)} s after IR detection`;
     if (e === 'PICK') return `Pick ${(d.match(/pieza (\w+)/) || [])[1] || ''} part (color from ${d.includes('camara') ? 'camera' : 'settings'})`;
     if (e === 'PICK COMPLETO') return `Place done: ${d.split(',')[0]} part in its bin${dur}`;
@@ -307,8 +355,11 @@ function eventText(ev) {
   }
   if (f === 'CAMARA') {
     if (e === 'DETECTANDO') return 'Detecting part color in the ROI';
+    if (e === 'SIN PIEZA') return 'No part detected in the ROI';
     if (e === 'COLOR') return `Color: ${d.split(/\s+/)[0]} (${(d.match(/\((\d+)%/) || [])[1] || '?'}% of ROI)${dur}`;
   }
+  if (f === 'OPERADOR') return `Declared part color (ground truth): ${d === 'unknown' ? 'not declared' : d}`;
+  if (f === 'HMI') return `Maintenance: ${d.replace('barrera', 'gate').replace('vacio', 'vacuum')}`;
   if (f === 'BRAZO' && e.startsWith('STEP ')) return `At ${e.split(/\s+/)[1]}`;
   if (f === 'PC->ARDUINO') return { p: 'vacuum ON (p)', r: 'vacuum release (r)', o: 'vacuum OFF (o)' }[e] || e;
   return `${e} ${d}${dur}`.trim();
@@ -360,9 +411,11 @@ function render() {
   $('boom').setAttribute('stroke', S.bar.state === 'OPEN' ? 'var(--green)' : S.bar.state === 'CLOSED' ? 'var(--red)' : 'var(--yellow)');
   const BN = { CLOSED: 'closed', OPENING: 'opening', OPEN: 'open', CLOSING: 'closing' };
   $('barTxt').textContent = `gate ${BN[S.bar.state]} · ${Math.round(S.bar.angle)}°`;
-  $('lR').setAttribute('fill', S.light === 'R' ? 'var(--red)' : '#5a2a2a');
-  $('lY').setAttribute('fill', S.light === 'Y' ? 'var(--yellow)' : '#5a4b1a');
-  $('lG').setAttribute('fill', S.light === 'G' ? 'var(--green)' : '#1f4a2b');
+  const blinkOn = S.blink && Math.floor(performance.now() / 400) % 2 === 0;
+  const steady = c => !S.blink && S.light === c;
+  $('lR').setAttribute('fill', steady('R') || blinkOn ? 'var(--red)' : '#5a2a2a');
+  $('lY').setAttribute('fill', steady('Y') || blinkOn ? 'var(--yellow)' : '#5a4b1a');
+  $('lG').setAttribute('fill', steady('G') || blinkOn ? 'var(--green)' : '#1f4a2b');
   $('beamA').setAttribute('opacity', S.irA ? 1 : 0); $('beamB').setAttribute('opacity', S.irB ? 1 : 0);
   // arm
   const a = S.arm, armv = animVal(a.anim);
@@ -391,7 +444,8 @@ function render() {
   const btn = S.buttonFlash && now() - S.buttonFlash < 1.5;
   $('state').innerHTML = [
     ['AGV (Alvik)', S.agv.txt], ['Gate', `${BN[S.bar.state]} (${Math.round(S.bar.angle)}°)`],
-    ['Traffic light', `<span class="dot" style="background:${LN[S.light][0]}"></span>${LN[S.light][1]}`],
+    ['Traffic light', S.blink ? '<b style="color:var(--bad)">ALARM: all blinking (no part)</b>'
+      : `<span class="dot" style="background:${LN[S.light][0]}"></span>${LN[S.light][1]}`],
     ['IR-A / IR-B', `${S.irA ? 'detect' : '—'} / ${S.irB ? 'detect' : '—'}`],
     ['Camera', S.cam.txt], ['Robot arm', a.anim ? `moving to ${a.anim.name}` : a.pose], ['Vacuum', S.vac ? 'ON' : 'OFF'],
     ['Part', p ? `${p.color === '?' ? 'unknown color' : p.color} (${{ agv: 'on AGV', arm: 'on suction cup' }[p.where]})` : '—'],
@@ -402,16 +456,51 @@ function render() {
     ['Completed cycles', S.cycle], ['Mean cycle time', fmt(mean(K.cycles))],
     ['Gate wait (from IR)', fmt(mean(K.waits))], ['AGV dwell at M4', fmt(mean(K.dwell))],
     ['Pick & place time', fmt(mean(K.picks))], ['Camera detection time', fmt(mean(K.det))],
-    ['Parts red / green', `${S.bins.red} / ${S.bins.green}`], ['Sorting accuracy', '— (needs ground truth)']
+    ['Parts red / green', `${S.bins.red} / ${S.bins.green}`], ['Sorting accuracy', accuracy()],
+    ['Missed parts / no ground truth', `${K.grades.filter(g => g === 'NO').length} / ${K.grades.filter(g => g === 'SIN').length}`]
   ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
   $('alarms').textContent = S.alarms.length ? '⚠ ' + S.alarms[0] : '';
 }
+
+function accuracy() {
+  const g = S.kpi.grades.filter(x => x === 'OK' || x === 'ERROR' || x === 'NO');
+  if (!g.length) return '— (declare the color at start)';
+  const ok = g.filter(x => x === 'OK').length;
+  return `${(100 * ok / g.length).toFixed(0)} % (${ok}/${g.length})`;
+}
+
+function renderOperator() {
+  const card = $('opCard');
+  card.hidden = mode !== 'live' && mode !== 'off';
+  const live = mode === 'live';
+  for (const b of card.querySelectorAll('button')) b.disabled = !(live && S.waiting);
+  $('opMsg').textContent = S.finished ? 'Finished by the operator. You can close this page.' : !live ? 'Orchestrator not running.'
+    : S.finished ? 'Finished. You can close this page.'
+    : S.waiting ? 'AGV waiting at M1: load a part, then start a cycle (or finish).'
+    : 'Cycle running…';
+}
+
+async function sendCmd(cmd) {
+  try {
+    const r = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SCADA': '1' },
+      body: JSON.stringify(cmd) });
+    if (!r.ok) alarm('Command rejected by the orchestrator');
+  } catch (err) { alarm('Cannot reach the orchestrator'); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#opCard button');
+  if (!b || b.disabled) return;
+  if (b.dataset.start) { sendCmd({ cmd: 'start', color: b.dataset.start }); S.waiting = false; }
+  else if ('finish' in b.dataset) { sendCmd({ cmd: 'finish' }); S.waiting = false; }
+  else if (b.dataset.cmd) sendCmd({ cmd: b.dataset.cmd, action: b.dataset.action });
+});
 
 function frame() {
   const t = performance.now();
   if (mode === 'sim' && simRunning && !paused) simT += (t - lastReal) / 1000 * speed;
   lastReal = t;
   render();
+  renderOperator();
   requestAnimationFrame(frame);
 }
 
@@ -432,7 +521,7 @@ function startLive() {
     hello = true; S = freshState(); $('log').innerHTML = '';
     const i = JSON.parse(e.data || '{}');
     const colors = i.camara ? 'colors from camera' : i.pick ? 'colors ' + (i.colores || []).join('/') : 'no pick';
-    setMode('live', `orchestrator: ${i.vueltas ?? '?'} cycle(s) · ${colors} · go ${i.espera_ir ?? '?'} s after IR · ${i.registro || ''}`);
+    setMode('live', `orchestrator: ${i.vueltas ? i.vueltas + ' cycle(s)' : 'open-ended (finish from the HMI)'} · ${colors} · go ${i.espera_ir ?? '?'} s after IR · ${i.registro || ''}`);
     const img = $('camImg');
     if (i.camara) {
       img.onerror = () => { img.hidden = true; $('camNote').textContent = 'Camera stream not available (orchestrator stopped?).'; };
@@ -472,7 +561,7 @@ async function simLap(c) {
   const t0 = simT;
   E('PC', 'ESPERA PIEZA');
   await waitPiece();
-  E('ARDUINO', 'BUTTON PIECE'); E('PC', 'PIEZA', 'pulsador');
+  E('PC', 'PIEZA', 'HMI'); E('OPERADOR', 'COLOR REAL', c);
   // outbound: M1 -> M2, gate (IR-A), M2 -> M4 passing M3
   await run([
     [0, () => E('ALVIK', 'AVANZA', 'M1 -> M2: FOLLOW')],
@@ -491,6 +580,7 @@ async function simLap(c) {
   E('CAMARA', 'DETECTANDO');
   await wait(0.6);
   E('CAMARA', 'COLOR', `${c} (42% de la ROI)`, 0.6);
+  E('PC', 'CLASIFICACION', `OK (${c})`);
   // pick
   E('PC', 'PICK', `pieza ${c} (color: camara)`);
   E('PC->BRAZO', 'move home:15 pick_approach_hi:15 pick:10');

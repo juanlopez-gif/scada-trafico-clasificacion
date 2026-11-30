@@ -43,6 +43,7 @@ que `pick_pc.ps1` sigue funcionando. Sin esperas bloqueantes: el vacío y la bar
 | Pulsador "hay pieza" | D2 | a GND |
 
 Órdenes: `p`, `r`, `o` (letras sueltas); `STATUS`, `BOPEN`, `BCLOSE`, `ANGLES <cerrada> <abierta>`, `ZERO`, `?` (líneas).
+`BLINK ON` / `BLINK OFF`: alarma de ciclo sin pieza, los tres LEDs parpadean a la vez hasta `BLINK OFF` (tapa al semáforo; la barrera sigue funcionando).
 `ANGLES` cambia los ángulos en caliente (solo con la barrera cerrada; no se guardan al reiniciar). `ZERO` pone a cero `glitch_a/glitch_b`.
 Eventos: `READY`, `IR A 1/0`, `IR B 1/0`, `BARRIER OPENING by=A|B|CMD`, `BARRIER OPEN angle=90`, `BARRIER CLOSING by=..`,
 `BARRIER CLOSED angle=0`, `BARRIER REOPEN obstaculo`, `BUTTON PIECE`, `LIGHT R|Y|G` (estado del semáforo, se ve sin LEDs).

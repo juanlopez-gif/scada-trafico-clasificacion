@@ -36,8 +36,11 @@ Cualquier script que mueva el brazo se lanza solo con el espacio de trabajo desp
 ## Prueba del recorrido (Alvik + barrera, sin pick and place)
 
 ```powershell
-python orquestador/recorrido.py --vueltas 1
+python orquestador/recorrido.py --pick --camara
 ```
+
+Sin número fijo de vueltas: en M1 se elige desde la HMI (http://localhost:8080) iniciar un ciclo
+declarando el color real de la pieza, o terminar. También vale el botón físico (sin color declarado) y las teclas r / v / ENTER / q.
 
 Necesita el Arduino de la línea por USB (`--com COM8`, firmware `arduino/line_controller`) y el Alvik en la WiFi (`--host alvik.local`,
 firmware `alvik/alvik_wifi_agv`). El Alvik empieza parado en M1 mirando a M2. Espera el pulsador "hay pieza" (o ENTER), va a M2,

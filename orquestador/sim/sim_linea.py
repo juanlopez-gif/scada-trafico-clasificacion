@@ -1,6 +1,6 @@
 """Simulador: Alvik (TCP 5057) + Arduino de la linea (TCP 5058) con estado compartido, para probar recorrido.py sin hardware."""
 import socket, threading, time, sys
-mode = sys.argv[1] if len(sys.argv) > 1 else 'ok'     # ok | sin_ir
+mode = sys.argv[1] if len(sys.argv) > 1 else 'ok'     # ok | sin_ir | hmi (no pulsa el boton: se inicia desde la HMI)
 ard = {'c': None}; pos = {'m': 1, 'd': 1}
 def asend(msg, delay=0):
     def f():
@@ -22,7 +22,7 @@ def arduino():
         while b'\n' in buf:
             l, buf = buf.split(b'\n', 1)
             if l.strip() == b'STATUS': asend('STATUS barrier=CLOSED angle=0 ira=0 irb=0 light=R pump=0 valve=0 closer=- glitch_a=0 glitch_b=0')
-            if l.strip() == b'STATUS' and pos.get('first', True): pos['first'] = False; [asend('BUTTON PIECE', t) for t in (1.0, 5.0, 9.0)]
+            if l.strip() == b'STATUS' and pos.get('first', True) and mode != 'hmi': pos['first'] = False; asend('BUTTON PIECE', 2.0)
 def barrier_cycle(opener, closer, t0):
     if mode == 'sin_ir' and opener == 'B': return
     asend(f'IR {opener} 1', t0); asend(f'BARRIER OPENING by={opener}', t0); asend('LIGHT Y', t0)
@@ -54,5 +54,5 @@ def alvik():
                 time.sleep(0.5); c.sendall(b'DETECTED BLUE\nIDLE\n')
             elif up == 'ROTATE_180':
                 c.sendall(b'ACK ROTATE_180\n'); time.sleep(0.3); pos['d'] = -pos['d']; c.sendall(b'ROTATE_180 COMPLETE\nIDLE\n')
-                if pos['m'] == 1: asend('BUTTON PIECE', 1.0)
+                if pos['m'] == 1 and mode != 'hmi': asend('BUTTON PIECE', 1.0)
 threading.Thread(target=arduino, daemon=True).start(); alvik()

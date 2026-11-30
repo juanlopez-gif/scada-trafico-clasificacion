@@ -277,8 +277,9 @@ class Abort(Exception):
 
 # ---------------------------------------------------------------- recorrido
 class Route:
-    def __init__(self, robot, line, journal, args, arm=None, cam=None):
+    def __init__(self, robot, line, journal, args, arm=None, cam=None, cmds=None):
         self.robot, self.line, self.j, self.a, self.arm, self.cam = robot, line, journal, args, arm, cam
+        self.cmds = cmds                 # ordenes de la HMI (queue) o None
 
     def follow(self, desde, hasta, cruzar=0):
         cmd = 'FOLLOW' if cruzar == 0 else f'FOLLOW 3 {cruzar}'
@@ -335,20 +336,80 @@ class Route:
         else:
             self.j.add('PC', 'AVISO', f'la barrera no se ha cerrado despues del paso ({donde}): revisar el IR de cierre')
 
-    def wait_piece(self):
+    def wait_start(self):
+        """El Alvik espera en M1. Devuelve ('start', color_real) o ('finish', None).
+
+        Inicio: boton "hay pieza" (color real desconocido), HMI "Start" con el color que declara el operador, o teclado
+        (r = roja, v = verde, ENTER = sin declarar). Fin: HMI "Finish" o tecla q. Mientras espera, la HMI puede abrir/cerrar
+        la barrera y encender/apagar el vacio (mantenimiento)."""
         import msvcrt
         while msvcrt.kbhit():
             msvcrt.getwch()
+        if self.cmds:
+            while not self.cmds.empty():               # ordenes pulsadas antes de llegar a M1: no valen
+                self.cmds.get_nowait()
         since = time.time()
-        self.j.add('PC', 'ESPERA PIEZA', 'pulsador "hay pieza" o ENTER')
-        while True:
+        self.j.add('PC', 'ESPERA PIEZA', 'M1: boton / HMI Start (con color real) / teclas r v ENTER; fin: HMI Finish o q')
+        action = declared = None
+        while action is None:
             if self.line.last('BUTTON PIECE', since):
-                self.j.add('PC', 'PIEZA', 'pulsador')
-                return
-            if msvcrt.kbhit() and msvcrt.getwch() in '\r\n':
-                self.j.add('PC', 'PIEZA', 'ENTER')
-                return
+                action, declared, src = 'start', 'unknown', 'pulsador'
+            while action is None and msvcrt.kbhit():
+                k = msvcrt.getwch().lower()
+                if k in '\r\n':
+                    action, declared, src = 'start', 'unknown', 'ENTER'
+                elif k in ('r', 'v'):
+                    action, declared, src = 'start', 'red' if k == 'r' else 'green', f'tecla {k}'
+                elif k == 'q':
+                    action, src = 'finish', 'tecla q'
+            while action is None and self.cmds and not self.cmds.empty():
+                c = self.cmds.get_nowait()
+                if c['cmd'] == 'start':
+                    action, src = 'start', 'HMI'
+                    declared = c.get('color') if c.get('color') in ('red', 'green') else 'unknown'
+                elif c['cmd'] == 'finish':
+                    action, src = 'finish', 'HMI'
+                elif c['cmd'] == 'gate' and c.get('action') in ('open', 'close'):
+                    self.j.add('HMI', 'MANTENIMIENTO', f'barrera {c["action"]}')
+                    self.line.send('BOPEN' if c['action'] == 'open' else 'BCLOSE')
+                elif c['cmd'] == 'vacuum' and c.get('action') in ('on', 'off'):
+                    self.j.add('HMI', 'MANTENIMIENTO', f'vacio {c["action"]}')
+                    try:
+                        self.line.vacuum('p', 'PICK') if c['action'] == 'on' else self.line.vacuum('o', 'OFF')
+                    except Abort as e:
+                        self.j.add('PC', 'AVISO', str(e))
             time.sleep(0.05)
+        self.line.send('BLINK OFF')                    # fin de la alarma "sin pieza" (si estaba): nuevo ciclo o fin
+        if action == 'finish':
+            self.j.add('PC', 'FIN', f'pedido desde {src}')
+            return 'finish', None
+        self.ready_to_go()
+        self.j.add('PC', 'PIEZA', src)
+        self.j.add('OPERADOR', 'COLOR REAL', declared)
+        return 'start', declared
+
+    def ready_to_go(self):
+        """Antes de salir de M1: vacio apagado y barrera cerrada (por si se usaron los botones de mantenimiento)."""
+        self.line.vacuum('o', 'OFF')
+        t = time.time()
+        self.line.send('STATUS')
+        st = self.line.wait('STATUS', t, 2)
+        if st and 'barrier=CLOSED' not in st[1]:
+            t = time.time()
+            self.line.send('BCLOSE')
+            if not self.line.wait('BARRIER CLOSED', t, 10):
+                raise Abort('la barrera no se cierra antes de salir de M1')
+
+    def grade(self, declared, detected):
+        """Verdad de terreno: color declarado por el operador al iniciar frente al color de la camara."""
+        if declared in (None, 'unknown'):
+            self.j.add('PC', 'CLASIFICACION', f'SIN VERDAD (camara: {detected or "sin pieza"})')
+        elif detected is None:
+            self.j.add('PC', 'CLASIFICACION', f'NO DETECTADA (real {declared})')
+        elif detected == declared:
+            self.j.add('PC', 'CLASIFICACION', f'OK ({detected})')
+        else:
+            self.j.add('PC', 'CLASIFICACION', f'ERROR (real {declared}, camara {detected})')
 
     def detect_color(self):
         """Con el Alvik parado en M4: la camara mira la ROI hasta tener un color claro (rojo o verde)."""
@@ -356,8 +417,11 @@ class Route:
         self.j.add('CAMARA', 'DETECTANDO', f'ROI de 4 puntos, max {cfg["timeout_s"]:g} s, {cfg["frames"]} fotogramas iguales')
         res = self.cam.detect()
         if res is None:
-            raise Abort(f'la camara no ve una pieza roja ni verde en la ROI en {cfg["timeout_s"]:g} s '
-                        f'(ultima imagen en camara/capturas/). Revisa la ROI con python camara/roi_tool.py')
+            self.j.add('CAMARA', 'SIN PIEZA', f'ni roja ni verde en la ROI en {cfg["timeout_s"]:g} s (imagen en camara/capturas/)',
+                       cfg['timeout_s'])
+            self.j.add('PC', 'AVISO', 'no hay pieza en M4: el Alvik vuelve a M1 sin pick (si la habia, revisa la ROI)')
+            self.line.send('BLINK ON')                 # alarma: parpadeo hasta nuevo ciclo o fin del sistema
+            return None
         fr = res['fractions']
         self.j.add('CAMARA', 'COLOR', f"{res['color']} ({res['fraction'] * 100:.0f}% de la ROI; rojo {fr.get('red', 0) * 100:.0f}%,"
                    f" verde {fr.get('green', 0) * 100:.0f}%; {os.path.basename(res['image'] or '')})", res['seconds'])
@@ -427,9 +491,8 @@ class Route:
             self.j.add('PC', 'BARRERA CERRADA', 'por el IR de cierre')
         self.j.add('PC', 'ALVIK EN M4', 'parado; se queda asi al salir del programa')
 
-    def lap(self):
+    def lap(self, declared='unknown'):
         t_lap = time.time()
-        self.wait_piece()
         t = time.time()
         self.follow('M1', 'M2')
         self.barrier('A', t, 'M2')
@@ -437,7 +500,11 @@ class Route:
         self.follow('M2', 'M4', cruzar=1)
         self.check_closed(t, 'ida')
         color = self.detect_color() if self.cam else None
-        if self.arm:
+        if self.cam:
+            self.grade(declared, color)
+        if self.cam and color is None:
+            self.j.add('PC', 'SIN PICK', 'sin pieza detectada: el Alvik vuelve a M1')
+        elif self.arm:
             cols = self.a.colores
             self.pick_place(color or cols[(self.j.lap - 1) % len(cols)], 'camara' if color else '--colores')
         elif color:
@@ -479,6 +546,13 @@ def summary(j):
         ts = [float(r['duracion_s']) for r in det]
         print(f'  camara: {len(det)} detecciones ({", ".join(f"{c} {cols.count(c)}" for c in sorted(set(cols)))}),'
               f' media {sum(ts) / len(ts):.1f} s')
+    cl = [r['detalle'].split()[0] for r in rows if r['evento'] == 'CLASIFICACION']
+    if cl:
+        graded = [c for c in cl if c in ('OK', 'ERROR', 'NO')]
+        ok = cl.count('OK')
+        acc = f'{ok}/{len(graded)} = {100 * ok / len(graded):.0f}%' if graded else 'sin color real declarado'
+        print(f'  clasificacion (color real declarado vs camara): {acc}; errores {cl.count("ERROR")}, no detectadas'
+              f' {cl.count("NO")}, sin verdad {cl.count("SIN")}')
     pk = [float(r['duracion_s']) for r in rows if r['evento'] == 'PICK COMPLETO']
     if pk:
         print(f'  pick and place en M4: n={len(pk)} media {sum(pk) / len(pk):.1f} s  min {min(pk):.1f}  max {max(pk):.1f}')
@@ -495,7 +569,8 @@ def summary(j):
 
 def main():
     ap = argparse.ArgumentParser(description='Recorrido completo Alvik + barrera, sin pick and place.')
-    ap.add_argument('--vueltas', type=int, default=1)
+    ap.add_argument('--vueltas', type=int, default=0,
+                    help='parar despues de N vueltas (0, por defecto: hasta pulsar Finish en la HMI o q en M1)')
     ap.add_argument('--host', default='alvik.local')
     ap.add_argument('--port', type=int, default=5000)
     ap.add_argument('--com', default='COM8', help='puerto del Arduino de la linea (o tcp:host:puerto para el simulador)')
@@ -595,11 +670,11 @@ def main():
         if cam:
             cam.close()
         line.close(); j.close(); return 1
-    route = Route(robot, line, j, a, arm, cam)
+    route = Route(robot, line, j, a, arm, cam, hmi.commands if hmi else None)
     if arm:
         src = 'los decide la camara' if cam else f'{",".join(a.colores)} (uno por vuelta)'
         print(f'PICK AND PLACE en M4: colores {src}. Brazo a velocidad 10-15.')
-    print(f'RECORRIDO: {a.vueltas} vuelta(s). Alvik parado en M1 mirando a M2. Avanza {a.espera_ir:.0f} s despues de que el IR'
+    print(f'RECORRIDO: {a.vueltas or "sin limite de"} vuelta(s): en M1 se elige otra vuelta o terminar (HMI o teclado). Alvik parado en M1 mirando a M2. Avanza {a.espera_ir:.0f} s despues de que el IR'
           f' detecte (y con la barrera abierta). Ctrl-C = STOP.')
     rc = 0
     try:
@@ -607,10 +682,17 @@ def main():
             print('LLEVAR A M4: el Alvik tiene que estar en M1 mirando a M2.', flush=True)
             route.to_m4()
             return 0
-        for i in range(1, a.vueltas + 1):
+        i = 0
+        while True:
+            action, declared = route.wait_start()
+            if action == 'finish':
+                break
+            i += 1
             j.lap = i
-            print(f'--- vuelta {i}/{a.vueltas}', flush=True)
-            route.lap()
+            print(f'--- vuelta {i}' + (f'/{a.vueltas}' if a.vueltas else '') + f' (color real declarado: {declared})', flush=True)
+            route.lap(declared)
+            if a.vueltas and i >= a.vueltas:
+                break
     except Abort as e:
         robot.send('STOP')
         j.add('PC', 'ABORTADO', str(e))
@@ -621,6 +703,7 @@ def main():
         j.add('PC', 'ABORTADO', 'Ctrl-C')
         rc = 1
     finally:
+        line.send('BLINK OFF')
         if arm:
             try:
                 route.wait_arm(60)                 # no apagar el vacio con la pieza en el aire

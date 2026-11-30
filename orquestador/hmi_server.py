@@ -15,6 +15,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'hmi', 'linea.html')
+# start {color: red|green|unknown}: nuevo ciclo con el color real declarado por el operador; finish: terminar en M1;
+# gate {action: open|close} y vacuum {action: on|off}: mantenimiento, solo con el Alvik esperando en M1.
+COMMANDS = {'start', 'finish', 'gate', 'vacuum'}
 
 
 class HmiServer:
@@ -24,6 +27,7 @@ class HmiServer:
         self.lock = threading.Lock()
         self.info = info or {}
         self.camera = None               # funcion sin argumentos que devuelve la imagen actual en JPEG (bytes) o None
+        self.commands = queue.Queue()    # ordenes del operador desde la pagina (las lee el orquestador)
         hmi = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,6 +60,28 @@ class HmiServer:
                     hmi._mjpeg(self)
                 else:
                     self.send_error(404)
+
+            def do_POST(self):
+                # ordenes del operador: POST /command con JSON {"cmd": ...}. Se exige la cabecera X-SCADA y JSON: una web de
+                # otro origen no puede mandarlas sin permiso CORS (que este servidor no da), asi que solo vale la propia HMI.
+                if self.path != '/command' or self.headers.get('X-SCADA') != '1' \
+                        or 'application/json' not in (self.headers.get('Content-Type') or ''):
+                    self.send_error(403)
+                    return
+                try:
+                    n = min(int(self.headers.get('Content-Length') or 0), 4096)
+                    cmd = json.loads(self.rfile.read(n) or b'{}')
+                    ok = isinstance(cmd, dict) and cmd.get('cmd') in COMMANDS
+                except (ValueError, json.JSONDecodeError):
+                    ok = False
+                if ok:
+                    hmi.commands.put(cmd)
+                body = json.dumps({'ok': ok}).encode()
+                self.send_response(200 if ok else 400)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
         self.httpd = ThreadingHTTPServer(('127.0.0.1', port), Handler)
         self.httpd.daemon_threads = True

@@ -424,3 +424,39 @@
   (`[[689,330],[695,372],[743,368],[731,325]]`, sobre la cinta junto a M4) da `none` sin el Alvik delante, como debe.
 - Prueba del camino de fallo dentro del orquestador: con una ROI que ya no apuntaba a ninguna pieza (la cámara se había movido),
   `CAMARA DETECTANDO` → a los 8 s `ABORTADO la camara no ve una pieza roja ni verde...` y STOP.
+
+### 2026-11-29 — Control desde la HMI, sin pieza → vuelta, parpadeo en M1 y verdad de terreno
+- **Peticiones del usuario:** iniciar la ruta con un botón de la HMI; si no hay pieza, aviso y el Alvik vuelve a M1; al llegar a M1,
+  los tres LEDs parpadean a la vez; en M1, opción de terminar el programa (sin fijar los ciclos por terminal); y cómo obtener la
+  verdad de terreno para la exactitud de la clasificación.
+- **Firmware `line_controller`:** `BLINK ON` / `BLINK OFF` (los 3 LEDs a la vez cada 400 ms, evento `LIGHT BLINK`; se apaga solo si la
+  barrera empieza a moverse y al apagarlo vuelve a anunciar la luz de la barrera). `STATUS` incluye `blink=`. Compila (59.4 kB).
+  **Sin subir:** lo sube el usuario.
+- **Verdad de terreno (decisión propuesta e implementada):** el operador declara el color real al iniciar cada ciclo desde la HMI
+  ("Start cycle · RED part" / "GREEN part"; también teclas r / v). Es el momento natural (acaba de cargar la pieza) y no añade
+  pasos. El botón físico y ENTER inician sin color declarado (`unknown`): esos ciclos no cuentan para la exactitud.
+  En M4: `CLASIFICACION OK / ERROR / NO DETECTADA / SIN VERDAD`. KPI: exactitud = OK / (OK + ERROR + NO DETECTADA).
+- **`recorrido.py`:** sin número fijo de vueltas (`--vueltas 0` por defecto). En M1 (`wait_start`): `BLINK ON` y espera a
+  HMI Start (con color) / botón / teclado (inicio) o HMI Finish / q (fin). Mantenimiento desde la HMI solo esperando en M1
+  (abrir/cerrar barrera, vacío ON/OFF); antes de salir siempre apaga el vacío y cierra la barrera si estaba abierta.
+  Sin pieza en M4: `CAMARA SIN PIEZA` + `AVISO`, no hay pick y el Alvik gira y vuelve a M1 normalmente.
+  `--vueltas N` sigue sirviendo para parar después de N vueltas.
+- **`hmi_server.py`:** `POST /command` (`start` con color, `finish`, `gate`, `vacuum`). Solo acepta JSON con la cabecera `X-SCADA: 1`
+  (una web de otro origen no puede mandarla sin permiso CORS, que no se da) y escucha solo en 127.0.0.1.
+- **HMI:** tarjeta "Operator" (inicio con color, sin color, Finish & close) y "Maintenance", activas solo con el Alvik esperando en
+  M1; semáforo parpadeando; KPI de exactitud y de piezas no detectadas / ciclos sin verdad; textos en inglés.
+- **Simulador:** modo `hmi` (no pulsa el botón; se inicia desde la HMI).
+- Probado con el simulador y la HMI: Open gate → Start RED → cámara sin pieza (`NO DETECTADA (real red)`) → vuelta a M1 →
+  `BLINK ON` → botón físico (inicio `unknown`) → nueva vuelta; y en otra ejecución Finish → el programa termina (vacío OFF, brazo BYE).
+  Resumen con exactitud comprobado con filas de ejemplo (2/4 = 50 %).
+- **Corrección del parpadeo (el usuario lo quería de otra forma):** no es "esperando en M1", es una **alarma de ciclo sin pieza**.
+  Si el ciclo fue normal (había pieza) no parpadea nunca. Si la cámara no ve pieza en M4, el PC manda `BLINK ON` en ese momento y
+  el parpadeo sigue durante toda la vuelta y la espera en M1, hasta que se inicia un ciclo nuevo o se para el sistema (`BLINK OFF`).
+  - Firmware: el parpadeo ya no se corta cuando la barrera se mueve; mientras dura, la alarma tapa al semáforo (la barrera funciona
+    igual y su luz se sigue anunciando al PC). Al apagarlo manda `LIGHT BLINK OFF` y vuelve a encender la luz de la barrera.
+    Compila (59.4 kB); **sin subir**.
+  - `recorrido.py`: `BLINK ON` solo en `CAMARA SIN PIEZA`; `BLINK OFF` al iniciar ciclo, al terminar y al salir.
+  - HMI: la alarma se muestra aparte del color del semáforo ("ALARM: all blinking (no part)").
+  - Probado con el simulador: ciclo con ROI sobre madera → `SIN PIEZA` → `BLINK ON` en M4 → vuelta completa (la barrera se abre por
+    IR-B sin cortar la alarma) → `BLINK OFF` solo al pulsar Finish. Ciclos con pieza: ningún `BLINK ON`.
+  - De paso: `POST /command` sin la cabecera `X-SCADA` → 403 (comprobado); exactitud con un verde declarado y visto rojo → `ERROR`.

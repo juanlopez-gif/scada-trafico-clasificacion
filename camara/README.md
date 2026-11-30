@@ -19,12 +19,13 @@ python camara/roi_tool.py
 ## 2. Usarla en el recorrido
 
 ```powershell
-python orquestador/recorrido.py --vueltas 2 --pick --camara
+python orquestador/recorrido.py --pick --camara
 ```
 
 Al llegar el Alvik a M4, la cámara mira la ROI hasta que 5 fotogramas seguidos dan el mismo color (máximo 8 s) y solo
-entonces se manda el pick con ese color. Si no ve ni rojo ni verde, para el recorrido (el Alvik se queda en M4) y guarda la
-última imagen en `camara/capturas/`. Sin `--pick`, solo detecta y hace la pausa en M4.
+entonces se manda el pick con ese color. Si no ve ni rojo ni verde, avisa ("no part"), no hace pick, los tres LEDs parpadean hasta el siguiente ciclo o el fin y el Alvik vuelve a M1; la
+última imagen queda en `camara/capturas/`. Si el operador declaró el color al iniciar (HMI), se compara con el de la
+cámara para el KPI de exactitud. Sin `--pick`, solo detecta y hace la pausa en M4.
 
 ## Ajustes (`camara/camara.json`)
 

@@ -21,6 +21,8 @@
     ANGLES <c> <a>       fija los angulos cerrada/abierta (0-180) sin volver a subir el programa; solo con la barrera
                          cerrada. NO se guardan: al reiniciar vuelven a CLOSED_ANGLE/OPEN_ANGLE (apuntar los buenos aqui)
     ZERO                 pone a cero los contadores glitch_a / glitch_b
+    BLINK ON / BLINK OFF alarma "ciclo sin pieza": los tres LEDs parpadean a la vez hasta BLINK OFF (tapa al semaforo,
+                         la barrera sigue funcionando)
     ?        -> ayuda
     (p, r y o son letras sueltas sin salto de linea; el resto, lineas terminadas en \n)
 
@@ -33,6 +35,7 @@
     BARRIER CLOSED angle=<grados>          semaforo ROJO
     BUTTON PIECE                           el operador pulsa "hay pieza"
     LIGHT R / LIGHT Y / LIGHT G            cambio del semaforo (se ve en el PC aunque no haya LEDs conectados)
+    LIGHT BLINK / LIGHT BLINK OFF          empieza / acaba la alarma de parpadeo (al acabar se anuncia LIGHT R/Y/G)
 
   DIAGNOSTICO DE ALIMENTACION (primera prueba sin condensadores)
     glitch_a / glitch_b cuentan los cambios de un IR mas cortos que IR_DEBOUNCE_MS, que el antirrebote descarta.
@@ -124,10 +127,30 @@ char closer = 0;                           // 'A' o 'B': IR que cerrara la barre
 bool closer_seen = false;                  // el IR de cierre ya ha visto el Alvik
 unsigned long closer_t = 0;                // cuando el IR de cierre detecto el Alvik
 
+// Alarma "ciclo sin pieza": los tres LEDs parpadean a la vez. La pide el PC con BLINK ON cuando la camara no ve pieza en M4
+// y sigue hasta BLINK OFF (nuevo ciclo o fin del sistema), tambien mientras la barrera se mueve: la alarma tapa al semaforo.
+// La barrera sigue funcionando igual y su luz se sigue anunciando (LIGHT R/Y/G) para el PC.
+const unsigned long BLINK_MS = 400;
+bool blink_on = false, blink_lit = false;
+unsigned long blink_t = 0;
+
 char light_shown = 0;
 void light(char c) {
-  digitalWrite(PIN_RED, c == 'R'); digitalWrite(PIN_YELLOW, c == 'Y'); digitalWrite(PIN_GREEN, c == 'G');
+  if (!blink_on) { digitalWrite(PIN_RED, c == 'R'); digitalWrite(PIN_YELLOW, c == 'Y'); digitalWrite(PIN_GREEN, c == 'G'); }
   if (c != light_shown) { light_shown = c; Serial.print("LIGHT "); Serial.println(c); }
+}
+
+char light_now();
+void blink_set(bool on) {
+  if (on == blink_on) return;
+  blink_on = on; blink_lit = false; blink_t = 0;
+  if (on) Serial.println("LIGHT BLINK");
+  else { Serial.println("LIGHT BLINK OFF"); light_shown = 0; light(light_now()); }   // vuelve la luz de la barrera
+}
+void blink_update() {
+  if (!blink_on || millis() - blink_t < BLINK_MS) return;
+  blink_t = millis(); blink_lit = !blink_lit;
+  digitalWrite(PIN_RED, blink_lit); digitalWrite(PIN_YELLOW, blink_lit); digitalWrite(PIN_GREEN, blink_lit);
 }
 
 // Angulo que devuelve servo.read() tras servo.write(a). La libreria guarda microsegundos y read() los convierte de vuelta
@@ -202,11 +225,12 @@ void status() {
   Serial.print(" valve="); Serial.print(digitalRead(PIN_VALVE) == HIGH ? 1 : 0);
   Serial.print(" closer="); Serial.print(closer ? closer : '-');
   Serial.print(" glitch_a="); Serial.print(irA.glitches);
-  Serial.print(" glitch_b="); Serial.println(irB.glitches);
+  Serial.print(" glitch_b="); Serial.print(irB.glitches);
+  Serial.print(" blink="); Serial.println(blink_on ? 1 : 0);
 }
 
 void help() {
-  Serial.println("Ordenes: p=pick r=release o=off (letras) | STATUS, BOPEN, BCLOSE, ANGLES <c> <a>, ZERO, ? (lineas)");
+  Serial.println("Ordenes: p=pick r=release o=off (letras) | STATUS, BOPEN, BCLOSE, ANGLES <c> <a>, ZERO, BLINK ON/OFF, ? (lineas)");
   Serial.print("Angulos cerrada/abierta: "); Serial.print(CLOSED_ANGLE); Serial.print("/"); Serial.println(OPEN_ANGLE);
 }
 
@@ -218,6 +242,8 @@ void handle_line(String line) {
   else if (line == "BCLOSE") { if (bar == B_OPEN || bar == B_OPENING) start_closing("CMD"); else Serial.println("BARRIER ya cerrada"); }
   else if (line == "?") help();
   else if (line == "ZERO") { irA.glitches = irB.glitches = 0; Serial.println("ZERO OK"); }
+  else if (line == "BLINK ON") blink_set(true);
+  else if (line == "BLINK OFF") blink_set(false);
   else if (line.startsWith("ANGLES ")) {
     String rest = line.substring(7); rest.trim();
     int sp = rest.indexOf(' ');
@@ -269,4 +295,5 @@ void loop() {
   if (irB.update()) on_ir('B', irB.state);
   if (button.update() && button.state) Serial.println("BUTTON PIECE");
   barrier_update();
+  blink_update();
 }
