@@ -68,8 +68,8 @@ button.green { background: var(--green); border-color: var(--green); color: #fff
 .oee { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
 .oee .big { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
 .bar { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
-.bar .track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
-.bar .fill { height: 100%; border-radius: 6px; background: var(--accent); width: 0; transition: width .4s; }
+.bar .track { display: block; height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.bar .fill { display: block; height: 100%; border-radius: 6px; background: var(--accent); width: 0; }
 .bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .lbl { font: 600 13px "Segoe UI", sans-serif; fill: var(--ink); }
 .sm { font: 12px "Segoe UI", sans-serif; fill: var(--muted); }
@@ -139,7 +139,7 @@ button.green { background: var(--green); border-color: var(--green); color: #fff
         <circle id="lR" cx="160" cy="458" r="9" fill="#5a2a2a"/>
         <circle id="lY" cx="160" cy="483" r="9" fill="#5a4b1a"/>
         <circle id="lG" cx="160" cy="508" r="9" fill="#1f4a2b"/>
-        <text x="160" y="542" text-anchor="middle" class="sm">traffic light</text>
+        <text x="160" y="562" text-anchor="middle" class="sm">traffic light</text>
         <rect x="236" y="470" width="26" height="20" rx="3" fill="#2b5fbf"/>
         <line id="boom" x1="249" y1="480" x2="380" y2="480" stroke="var(--red)" stroke-width="8" stroke-linecap="round"/>
         <circle cx="249" cy="480" r="6" fill="#222"/>
@@ -628,7 +628,7 @@ async function simLap(c) {
   await run([
     [0, () => E('ALVIK', 'AVANZA', 'M1 -> M2: FOLLOW')],
     [6.2, () => { E('ARDUINO', 'IR A 1'); E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER OPENING by=A'); }],
-    [7.0, () => E('ALVIK', 'LLEGA', 'M2', 7.0)],
+    [7.0, () => { E('ALVIK', 'LLEGA', 'M2', 7.0); simMark('M2', 'parada', 'ida', 'M1', 'M2', 26.3, 7.0); }],
     [7.4, () => { E('ARDUINO', 'LIGHT G'); E('ARDUINO', 'BARRIER OPEN angle=90'); }],
     [9.2, () => { E('PC', 'ORDEN AVANZAR', '', 3.0); E('ALVIK', 'AVANZA', 'M2 -> M4 (cruza sin parar): FOLLOW 3 1'); }],
     [12.1, () => E('ARDUINO', 'IR A 0')],
@@ -636,7 +636,8 @@ async function simLap(c) {
     [15.1, () => { E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER CLOSING by=B'); }],
     [16.3, () => { E('ARDUINO', 'LIGHT R'); E('ARDUINO', 'BARRIER CLOSED angle=0'); }],
     [17.3, () => E('ARDUINO', 'IR B 0')],
-    [20.3, () => E('ALVIK', 'LLEGA', 'M4', 11.1)]
+    [14.3, () => simMark('M3', 'cruce', 'ida', 'M2', 'M4', 19.3)],
+    [20.3, () => { E('ALVIK', 'LLEGA', 'M4', 11.1); simMark('M4', 'parada', 'ida', 'M2', 'M4', 42.4, 11.1); }]
   ]);
   // camera at M4
   E('CAMARA', 'DETECTANDO');
@@ -669,14 +670,15 @@ async function simLap(c) {
     [2.1, () => { E('ALVIK', 'GIRO 180', 'M4', 2.1); E('ALVIK', 'AVANZA', 'M4 -> M3: FOLLOW'); }],
     [5.3, () => { E('ARDUINO', 'IR B 1'); E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER OPENING by=B'); }],
     [6.5, () => { E('ARDUINO', 'LIGHT G'); E('ARDUINO', 'BARRIER OPEN angle=90'); }],
-    [6.6, () => E('ALVIK', 'LLEGA', 'M3', 4.5)],
+    [6.6, () => { E('ALVIK', 'LLEGA', 'M3', 4.5); simMark('M3', 'parada', 'vuelta', 'M4', 'M3', 16.4, 4.5); }],
     [8.3, () => { E('PC', 'ORDEN AVANZAR', '', 3.0); E('ALVIK', 'AVANZA', 'M3 -> M1 (cruza sin parar): FOLLOW 3 1'); }],
     [10.4, () => E('ARDUINO', 'IR B 0')],
     [12.4, () => E('ARDUINO', 'IR A 1')],
     [13.4, () => { E('ARDUINO', 'LIGHT Y'); E('ARDUINO', 'BARRIER CLOSING by=A'); }],
     [14.6, () => { E('ARDUINO', 'LIGHT R'); E('ARDUINO', 'BARRIER CLOSED angle=0'); }],
     [16.0, () => E('ARDUINO', 'IR A 0')],
-    [21.1, () => E('ALVIK', 'LLEGA', 'M1', 12.8)],
+    [13.4, () => simMark('M2', 'cruce', 'vuelta', 'M3', 'M1', 19.4)],
+    [21.1, () => { E('ALVIK', 'LLEGA', 'M1', 12.8); simMark('M1', 'parada', 'vuelta', 'M3', 'M1', 48.9, 12.8); }],
     [23.2, () => E('ALVIK', 'GIRO 180', 'M1', 2.1)]
   ]);
   await armDone;
@@ -685,6 +687,12 @@ async function simLap(c) {
 }
 
 const simCycles = [];
+let simBatt = 90;
+function simMark(mark, kind, dir, from, to, dist, leg) {
+  const m = { mark, kind, dir, from, to, h: 240, s: 1.0, v: 0.03, dist_cm: dist };
+  if (kind === 'parada') { simBatt -= 0.25; Object.assign(m, { leg_s: leg, battery: Math.round(simBatt), coast_cm: 0.5 }); }
+  E('ALVIK', 'MARCA', JSON.stringify(m));
+}
 function simKPI(t0) {
   simCycles.push({ start: t0, end: simT, t: simT - t0 });
   const planned = simT - simCycles[0].start, run = simCycles.reduce((a, c) => a + c.t, 0), n = simCycles.length;
@@ -695,6 +703,7 @@ function simKPI(t0) {
 
 async function simLoop() {
   simRunning = true;
+  E('ALVIK', 'ESTADO', `bateria ${simBatt}% linea 229,84,306 estado IDLE`);
   for (let i = 0; ; i++) {
     const cols = $('colors').value.split(',');
     await simLap(cols[i % cols.length]);
@@ -709,6 +718,12 @@ function startSim(txt) {
   $('btnPiece').onclick = () => { if (pieceWaiter) { const f = pieceWaiter; pieceWaiter = null; f(); } };
   $('speed').onchange = e => { speed = +e.target.value; };
   $('btnReset').onclick = () => location.reload();
+  // ?autostart=1&speed=8: arranca la simulación sola (capturas de pantalla para la documentación)
+  const q = new URLSearchParams(location.search);
+  if (q.get('autostart')) {
+    speed = +(q.get('speed') || 2); $('speed').value = String(speed);
+    $('btnStart').click();
+  }
 }
 
 // ---------------------------------------------------------------- start

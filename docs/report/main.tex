@@ -1,0 +1,537 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------ packages
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{url}
+\urlstyle{tt}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{img/}{../img/}}
+\setlist{nosep, leftmargin=*}
+\lstset{basicstyle=\ttfamily\small, breaklines=true, columns=fullflexible, frame=single, framesep=4pt,
+        backgroundcolor=\color{gray!6}, rulecolor=\color{gray!40}}
+
+% placeholder for information that is still missing (shown in red)
+\newcommand{\TBD}[1]{\textcolor{red}{\textbf{[TBD: #1]}}}
+% placeholder for an image that still has to be added
+\newcommand{\imgplaceholder}[2][0.42\textheight]{%
+  \fbox{\parbox[c][#1][c]{0.92\linewidth}{\centering\color{red}\textbf{Image placeholder}\\[2pt]\small #2}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\textbf{SCADA for an AGV traffic and part-sorting cell}\\[4pt]
+       \large Final Project \TBD{course code and name}}
+\author{\TBD{author name(s)}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+% ==================================================================
+\begin{abstract}
+This project is a small SCADA system for a material-handling cell. An Arduino Alvik robot (AGV) carries a part along a
+taped track. On the way it crosses a gate controlled by an Arduino UNO R4 WiFi: a servo barrier, two infrared sensors and
+a red/yellow/green traffic light. At the end of the track a USB camera reads the color of the part, and a myCobot 280 Pi
+robot arm picks it with an Arduino-controlled vacuum pump and drops it in the bin for that color. A Python application on
+the PC coordinates all devices, stores every event in an SQLite historian, calculates KPIs (OEE, sorting accuracy, cycle
+time, waiting time at the gate) after every cycle, and shows the live state of the cell in a web HMI. From the HMI the
+operator starts and ends cycles, declares the real color of each part (ground truth for the accuracy KPI) and runs simple
+maintenance actions (open/close the gate, vacuum on/off). The system covers ISA-95 levels 0 to 2 and the full Industry 4.0
+data journey: integrate devices, communicate, store, contextualize, analyze and visualize.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ==================================================================
+\section{System story}
+
+The cell represents a small internal logistics loop in a factory: an AGV brings parts from a loading point to a robot
+station, passing a crossing where it must wait for a gate, and the robot sorts the parts by color.
+
+\begin{figure}[H]
+  \centering
+  \imgplaceholder{Photo of the real testbed: track M1--M4, gate with IR sensors and traffic light, camera on tripod,
+  myCobot with blue and yellow bins, Alvik at M1.}
+  \caption{The testbed.}
+  \label{fig:testbed}
+\end{figure}
+
+The track is a black tape on a white surface with four blue marks (M1 to M4). The gate is between M2 and M3.
+One cycle works like this:
+
+\begin{enumerate}
+  \item \textbf{M1 (load).} The operator places a part on the Alvik and starts the cycle from the HMI, choosing the real
+        color of the part (red or green), or with the physical push button.
+  \item \textbf{M1 $\rightarrow$ M2.} The Alvik follows the line and stops at the M2 mark.
+  \item \textbf{Gate, outbound.} IR-A sees the Alvik and the Arduino opens the gate at once (traffic light yellow, then
+        green when the commanded servo angle reaches the open position). The PC sends the order to move 3 s after the IR
+        detection, and only if the gate is open.
+  \item \textbf{M2 $\rightarrow$ M4.} The Alvik passes M3 without stopping and stops at M4. IR-B sees it pass and the
+        Arduino closes the gate 1 s later (yellow, then red).
+  \item \textbf{M4 (robot station).} The camera reads the color of the part inside a region of interest (ROI). When the
+        color is clear (5 equal frames in a row), the PC commands the pick. The arm lifts the part to a safe pose above the
+        Alvik and, at that moment, the Alvik turns 180° and starts the return trip while the arm drops the part in its bin
+        (blue bin for red parts, yellow bin for green parts) and goes home.
+  \item \textbf{No part.} If the camera sees no part, the HMI shows an alarm, there is no pick, the Alvik returns, and the
+        three traffic-light LEDs blink together until the operator starts a new cycle or ends the session.
+  \item \textbf{Gate, return.} The Alvik stops at M3, IR-B opens the gate, the Alvik moves 3 s after the detection, passes
+        M2 without stopping, IR-A closes the gate, and the Alvik stops at M1 and turns 180°.
+  \item The PC stores the cycle, updates the KPIs and waits for the next start or for the end of the session.
+\end{enumerate}
+
+% ==================================================================
+\section{System architecture}
+
+Figure~\ref{fig:arch} shows the hardware and software components, how they connect, and where each step of the data
+journey happens.
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\linewidth}{!}{\input{architecture.tex}}
+  \caption{System architecture and data flow by ISA-95 level.}
+  \label{fig:arch}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Where each step of the data journey happens.}
+\begin{tabularx}{\linewidth}{@{}L{3.2cm}X@{}}
+\toprule
+Step & Where \\
+\midrule
+Data acquisition & Arduino UNO R4 (IR sensors, button, gate angle, vacuum state), Alvik firmware (line and color
+sensors, battery, wheel distance), myCobot (joint angles), camera (images). The PC orchestrator receives all of them and
+adds one timestamp from a single clock (UTC). \\
+Processing & Arduino: debounce, gate state machine, traffic light. Alvik: line following, mark detection, safety stops.
+PC: process logic (cycle steps, gate wait, pick), color decision from the camera, ground-truth comparison. \\
+Storage & PC: SQLite historian \texttt{data/scada.db} (sessions, events, cycles, mark telemetry, KPIs) and one CSV log per
+run. \\
+KPI calculation & PC: \texttt{orquestador/kpi.py}, after every cycle. \\
+Visualization & Web HMI (\texttt{hmi/linea.html}) served by the PC at \texttt{http://localhost:8080}; reports and CSV export
+with \texttt{kpi\_report.py}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{ISA-95 levels}
+\begin{itemize}
+  \item \textbf{Level 0 (process):} IR sensors, push button, servo, LEDs, vacuum pump and valve, Alvik sensors and motors,
+        camera, robot joints.
+  \item \textbf{Level 1 (sensing and control):} Arduino UNO R4 WiFi (gate logic, vacuum), Alvik firmware (line following and
+        stops), myCobot controller (\texttt{arm\_server.py}, joint moves and error checks).
+  \item \textbf{Level 2 (supervisory control):} PC orchestrator, historian, KPI calculation and HMI.
+\end{itemize}
+
+% ==================================================================
+\section{Hardware (BOM)}
+
+\begin{longtable}{@{}L{4.2cm}cL{5.2cm}L{3.2cm}@{}}
+\caption{Bill of materials.}\\
+\toprule
+Item & Qty & Description / use & Part number / source \\
+\midrule
+\endfirsthead
+\toprule
+Item & Qty & Description / use & Part number / source \\
+\midrule
+\endhead
+Arduino UNO R4 WiFi & 1 & Gate, traffic light, part button and vacuum controller (USB to PC) & ABX00087 \\
+Arduino Alvik & 1 & AGV (Nano ESP32 + STM32 board, line and color sensors, ToF, IMU, battery) & AKX00066 \\
+Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with Raspberry Pi 4 controller & \TBD{exact model / serial} \\
+Suction cup end effector & 1 & Vacuum gripper on the arm flange & \TBD{model} \\
+Vacuum pump & 1 & Creates the vacuum (pin D9 through the power stage) & \TBD{model, voltage, current} \\
+Solenoid valve & 1 & Breaks the vacuum to release the part (pin D10) & \TBD{model} \\
+Power stage for pump and valve & 1 & Switches the pump and valve from Arduino pins & \TBD{module (MOSFET / relay) model} \\
+Micro servo SG90 & 1 & Gate barrier (pin D3) & SG90 \\
+IR proximity sensor E18-D80NK & 2 & IR-A (M2 side, pin D4) and IR-B (M3 side, pin D5), NPN output & E18-D80NK \\
+LED red / yellow / green & 3 & Traffic light (pins D6 / D7 / D8) & 5 mm LEDs \\
+Resistor 220 $\Omega$ & 3 & LED current limit & -- \\
+Push button (4 pins) & 1 & "Part loaded" button (pin D2, internal pull-up) & Tactile switch \\
+External 5 V power supply & 1 & Servo and vacuum (common GND with the Arduino) & \TBD{model, rated current} \\
+USB camera & 1 & Color of the part at M4 (OpenCV index 1 on the PC) & \TBD{camera model} \\
+Camera tripod / stand & 1 & Holds the camera above the M4 station & \TBD{model} \\
+Breadboards and jumper wires & \TBD{qty} & Wiring of sensors, LEDs and button & -- \\
+Black tape & \TBD{m} & Track (road) on white paper & \TBD{width} \\
+Blue marks (tape / stickers) & 4+ & Stop and pass marks M1--M4 & -- \\
+Blue bin and yellow bin & 2 & Red parts (blue bin) and green parts (yellow bin) & \TBD{source} \\
+Parts (red and green squares) & \TBD{qty} & Parts to sort & \TBD{material and size} \\
+PC (Windows 11) & 1 & Orchestrator, historian, KPI, HMI & Acer laptop \TBD{model} \\
+Wi-Fi network (2.4 GHz) & 1 & Alvik to PC (network \texttt{ISECapstone}) & Lab router \\
+Ethernet cable & 1 & PC to myCobot Raspberry Pi (SSH) & -- \\
+USB cables & 3 & UNO R4 (USB-C), Alvik (USB-C, charging and flashing), camera & -- \\
+\bottomrule
+\end{longtable}
+
+The wiring of the line Arduino is shown in Figure~\ref{fig:wiring}. The IR sensors take 5 V from the Arduino; the servo and
+the vacuum take 5 V from the external supply. When the IR sensors shared the external supply with the pump and the servo,
+they produced thousands of false short pulses and once opened the gate alone, so they were moved to the Arduino 5 V pin.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{wiring_line_controller_en.png}
+  \caption{Wiring of the line controller (Arduino UNO R4 WiFi).}
+  \label{fig:wiring}
+\end{figure}
+
+% ==================================================================
+\section{Software (SBOM)}
+
+\begin{longtable}{@{}L{4.6cm}L{2.6cm}L{7.4cm}@{}}
+\caption{Software bill of materials.}\\
+\toprule
+Component & Version & Use \\
+\midrule
+\endfirsthead
+\toprule
+Component & Version & Use \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{Arduino firmware}}\\
+Arduino CLI & 1.6.0 & Compile and upload the sketches \\
+Arduino UNO R4 core (\texttt{arduino:renesas\_uno}) & 1.5.3 & Board support for the UNO R4 WiFi \\
+Servo library & 1.3.0 & Gate servo on the UNO R4 \\
+\texttt{line\_controller.ino} & project & Gate state machine, debounce, traffic light, blink alarm, vacuum commands \\
+Arduino ESP32 core (\texttt{arduino:esp32}) & 2.0.18-arduino.5 & Board support for the Alvik Nano ESP32 \\
+Arduino\_Alvik library & 1.1.1 & Alvik sensors, motors and LEDs \\
+WiFi, ESPmDNS (ESP32 core) & core & Wi-Fi TCP server on port 5000, \texttt{alvik.local} name \\
+\texttt{alvik\_wifi\_agv.ino} & project & Line following, mark detection, pass-through marks, safety stops, telemetry \\
+\multicolumn{3}{@{}l}{\textit{PC (Windows 11 Home)}}\\
+Python & 3.11.8 & Orchestrator, historian, KPI, HMI server, vision \\
+Python standard library & 3.11 & \texttt{sqlite3} (SQLite 3.43.1), \texttt{socket}, \texttt{http.server}, \texttt{ctypes} (serial
+port through the Windows API), \texttt{subprocess}, \texttt{threading}, \texttt{csv}, \texttt{json} \\
+OpenCV (\texttt{opencv-python}) & 4.13.0 & Camera capture, HSV color classification, ROI tool \\
+NumPy & 2.4.2 & Image masks (used by OpenCV) \\
+OpenSSH client (Windows) & system & SSH session to the robot arm \\
+Windows PowerShell & 5.1 & Test consoles (\texttt{line\_console.ps1}, \texttt{pick\_pc.ps1}) \\
+Web browser & any modern & HMI (HTML, SVG, JavaScript, Server-Sent Events; no external libraries) \\
+\texttt{orquestador/*.py}, \texttt{camara/*.py}, \texttt{hmi/linea.html} & project & Process logic, historian, KPI,
+reports, vision, HMI \\
+\multicolumn{3}{@{}l}{\textit{Robot arm (Raspberry Pi inside the myCobot)}}\\
+Raspbian GNU/Linux & 10 (buster) & Operating system of the arm controller \\
+Python & 3.7.3 & Arm server \\
+pymycobot & 2.5.3 & Serial protocol to the arm (\texttt{/dev/ttyAMA0}, 1 Mbaud) \\
+\texttt{robot/arm\_server.py}, \texttt{mycobot\_comp.py} & project & Pose moves, joint error checks, J4 compensation \\
+\bottomrule
+\end{longtable}
+
+% ==================================================================
+\section{Design decisions}
+
+\subsection{Connections between the computer and the devices}
+
+\begin{table}[H]
+\centering
+\caption{Connections, reasons, advantages and disadvantages.}
+\begin{tabularx}{\linewidth}{@{}L{2.4cm}L{2.6cm}XX@{}}
+\toprule
+Device & Connection & Why / advantages & Disadvantages \\
+\midrule
+Arduino UNO R4 (gate, vacuum) & USB serial, 9600 baud, text lines & The board sits next to the PC. USB gives power and data in
+one cable, very low delay, no network setup, and works with any serial tool for testing. & Cable length is limited (a few
+meters). If the cable is unplugged the PC loses the events of that time. Only one program can open the port at a time. \\
+Alvik (AGV) & Wi-Fi, TCP port 5000 & The robot moves, so it cannot have a cable. TCP gives ordered and checked delivery.
+The PC sends a ping every second and the Alvik stops by itself after 3 s without messages. & Depends on the lab Wi-Fi
+(the PC must be on the same network); the name \texttt{alvik.local} sometimes does not resolve on Windows, so the PC falls
+back to the fixed IP. Higher and more variable delay than USB. \\
+myCobot 280 Pi & SSH over Ethernet & The arm has its own Linux computer. One SSH session per run keeps the delay low and
+the connection is encrypted and uses a key (no password). & Needs the IPv6 link-local address and the network interface
+index; if the session drops, the arm stops receiving orders until the program restarts. \\
+Camera & USB video & Simple, cheap, no driver; OpenCV reads it directly. & Fixed position: if the camera moves, the ROI
+must be defined again. \\
+HMI & HTTP + Server-Sent Events on \path{localhost:8080} & Any browser can show it; no installation. Live events are
+pushed to the page. & Today it only listens on the PC (security); remote or mobile access needs authentication first. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Data collection and context}
+
+All data reach the PC as text lines. The orchestrator adds the PC timestamp (UTC, millisecond resolution), the cycle number
+and the source, and stores them. Table~\ref{tab:context} lists the main signals with their units.
+
+\begin{longtable}{@{}L{3.4cm}L{3.0cm}L{3.6cm}L{4.4cm}@{}}
+\caption{Data context.}\label{tab:context}\\
+\toprule
+Signal & Source & Unit / values & Description \\
+\midrule
+\endfirsthead
+\toprule
+Signal & Source & Unit / values & Description \\
+\midrule
+\endhead
+IR-A, IR-B & UNO R4 & 0 / 1 (1 = object detected) & AGV in front of the sensor, each side of the gate \\
+Gate state & UNO R4 & CLOSED, OPENING, OPEN, CLOSING & Gate state machine \\
+Gate angle & UNO R4 & degrees (0 closed, 90 open) & Commanded servo angle (\texttt{servo.read()}); the SG90 gives no real
+position \\
+Traffic light & UNO R4 & R, Y, G, BLINK & Light shown \\
+Part button & UNO R4 & event & Operator pressed "part loaded" \\
+Vacuum & UNO R4 & PICK, RELEASE, OFF & Pump and valve state \\
+IR glitches & UNO R4 & count & Short IR pulses removed by the 50 ms debounce (noise indicator) \\
+Line sensors & Alvik & raw units (white $\approx$ 50--150, black $\approx$ 700--2000) & Left, center, right \\
+Color & Alvik & H 0--360°, S 0--1, V 0--1 & Color under the robot; blue = mark \\
+Distance & Alvik & cm & Distance since the start of the leg when a mark is confirmed \\
+Battery & Alvik & \% & Battery charge \\
+Leg time, turn time & PC & s & Duration of each move between marks and of each 180° turn \\
+Gate wait & PC & s & Time from IR detection to the order to move \\
+Joint angles and errors & myCobot & degrees & Real angles and error per joint at the end of each pose \\
+Part color & Camera & red, green, none; \% of ROI & Color decision and share of ROI pixels of each color \\
+Declared color & Operator (HMI) & red, green, unknown & Ground truth for the accuracy KPI \\
+KPIs & PC & fraction 0--1, s, parts/h & OEE and the other KPIs after each cycle \\
+\bottomrule
+\end{longtable}
+
+\subsection{Sampling, transmission and storage frequency}
+
+\begin{table}[H]
+\centering
+\caption{Sampling and transmission per data source.}
+\begin{tabularx}{\linewidth}{@{}L{2.8cm}L{4.0cm}X@{}}
+\toprule
+Source & Sampling & Transmission to the PC \\
+\midrule
+IR sensors, button & Read on every pass of the Arduino main loop (no blocking code; \TBD{measured loop rate}), 50 ms debounce
+& Only on change (event), as soon as the debounced state changes \\
+Gate angle & Commanded angle updated every 10 ms during a move & At OPEN / CLOSED and in \texttt{STATUS} \\
+Alvik line and color & Every iteration of the Alvik control loop \TBD{measured loop rate}; a mark needs 2 consecutive blue
+readings & One reading per mark (stop or pass), a \texttt{STATUS} at every stop, a heartbeat every 1 s (stored in the Alvik
+CSV log) \\
+Alvik battery & On request & At every stop and at the start of the session \\
+Camera & About 12 frames/s during detection (5 equal frames took 0.4 s); 5 frames/s for the HMI stream & One decision per
+cycle \\
+Robot joints & Polled every 0.25 s by the arm server during a move & One line per finished pose (angles and errors) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Storage frequency.} Every event is written to SQLite as soon as it arrives (one commit per event; a cycle produces
+about 130 events, so the load is low). The cycle record and the KPIs are written at the end of each cycle.
+
+\textbf{Filtering.} The system stores changes, not continuous samples: an IR sensor produces one event when it changes,
+which keeps all the information with far less data. Short IR pulses below 50 ms are removed by the debounce and only counted
+(\texttt{glitch\_a}, \texttt{glitch\_b}). The Alvik needs 2 blue readings to accept a mark and the camera needs 5 equal
+frames to accept a color. The Alvik heartbeat goes to its own CSV log and not to the database.
+
+\textbf{If communication is interrupted.}
+\begin{itemize}
+  \item \textbf{Alvik:} it stops by itself after 3 s without messages from the PC (\texttt{STOPPED NO\_LINK}).
+  \item \textbf{Line Arduino:} the gate logic runs on the Arduino, so the gate keeps opening and closing with the IR sensors
+        even without the PC. Events of that time are lost because the Arduino does not buffer them.
+  \item \textbf{Robot arm:} if the SSH session drops or the arm does not answer in 90 s, the PC aborts the cycle, stops the
+        Alvik and turns the vacuum off. The program waits for the arm to finish before turning the vacuum off, so the part
+        is not dropped in the air.
+  \item \textbf{PC program error:} the Alvik receives STOP, the cycle is stored as aborted with the error text.
+  \item \textbf{Data already stored} are safe: each event is committed at once and SQLite uses transactions (WAL mode).
+\end{itemize}
+
+\subsection{Storage type and retention}
+
+The historian is an SQLite database (\texttt{data/scada.db}) with five tables: \texttt{sessions}, \texttt{events},
+\texttt{cycles}, \texttt{marks} (Alvik telemetry at each mark) and \texttt{kpi}. Each run also writes a CSV log.
+
+SQLite was chosen because it is one file, needs no server or installation, supports transactions, answers SQL queries for
+the KPIs and reports, and can be opened by many tools. For this data volume (about 130 events per cycle) it is more than
+enough. A larger plant with many lines would use a time-series historian (for example InfluxDB or TimescaleDB) or a SQL
+server.
+
+\textbf{Retention.} Raw events: 1 year (enough to investigate problems and compare seasons); cycles and KPIs: kept for the
+life of the system (they are small and show long-term trends). The tool \texttt{kpi\_report.py --purgar-eventos 365} deletes
+old raw events and keeps cycles and KPIs.
+
+\subsection{KPIs and where they are calculated}
+
+The KPIs are calculated on the PC, in \texttt{orquestador/kpi.py}, after every cycle, and stored in the \texttt{kpi} table.
+The PC is the right place because the KPIs need data from several devices (Arduino, Alvik, camera, arm and operator), need
+the history of the session, and are easy to change and recalculate there. The Arduino only sees the gate and the vacuum and
+has little memory.
+
+\textbf{OEE = Availability $\times$ Performance $\times$ Quality}, defined for this cell as:
+\begin{itemize}
+  \item \textbf{Planned time:} from the start of the first cycle to the end of the last one (includes loading time at M1 and
+        aborted cycles).
+  \item \textbf{Run time:} sum of the durations of the completed cycles.
+  \item \textbf{Availability} = run time / planned time.
+  \item \textbf{Performance} = (ideal cycle time $\times$ completed cycles) / run time, at most 1. Ideal cycle time = 55 s
+        (best real cycle measured: about 54--58 s with a 3 s gate wait).
+  \item \textbf{Quality} = good cycles / completed cycles. Good: the camera color matches the color declared by the operator,
+        or, without a declared color, the part was picked. Bad: wrong color, part not detected, or empty cycle.
+\end{itemize}
+Other KPIs: sorting accuracy (only cycles with a declared color), good parts per hour, mean cycle time, mean waiting time at
+the gate and mean AGV time at M4.
+
+\subsection{Visualization}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{hmi_simulation.png}
+  \caption{HMI in simulation mode (same screen as live mode): animated line, OEE, status, session KPIs and event log.}
+  \label{fig:hmi}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \imgplaceholder[0.32\textheight]{Screenshot of the HMI in LIVE mode during a real cycle, with the Operator panel and the
+  live camera image.}
+  \caption{HMI in live mode.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{camera_roi.jpg}
+  \caption{Camera view of the M4 station with the 4-point ROI (here without the Alvik, so the color is "none").}
+  \label{fig:camera}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \imgplaceholder[0.3\textheight]{Camera image with the Alvik and a part at M4 and the detected color.}
+  \caption{Camera detection with a part.}
+\end{figure}
+
+The HMI (Figure~\ref{fig:hmi}) has these areas:
+\begin{itemize}
+  \item \textbf{Line view:} top view of the real table with the Alvik position and direction, gate angle, traffic light,
+        IR beams, arm pose, vacuum, part and bin counters.
+  \item \textbf{Operator panel:} start a cycle with a red or green part, start without a declared color, finish; maintenance
+        buttons (open/close gate, vacuum on/off) enabled only while the Alvik waits at M1.
+  \item \textbf{Camera:} live image with the ROI and the color read on each frame.
+  \item \textbf{OEE:} value and bars for availability, performance and quality (green $\geq$ 85\%, amber $\geq$ 60\%, red
+        below).
+  \item \textbf{Status and session KPIs:} state of each device, battery of the Alvik, last mark reading, accuracy, times.
+  \item \textbf{Event log and alarms:} every event in plain English with its time; alarms for aborted cycles, no part,
+        gate reopened.
+\end{itemize}
+
+\textbf{Placement for different users.}
+\begin{itemize}
+  \item \textbf{Operator} (at the line): needs the line view, the operator panel and the alarms on an industrial HMI panel
+        or the PC next to the line, with large buttons and clear colors.
+  \item \textbf{Technician / maintenance:} needs the event log, the camera with the ROI, the mark telemetry
+        (\texttt{kpi\_report.py --marcas}), the IR glitch counters and the maintenance buttons, on the PC at the line or on a
+        laptop connected to it.
+  \item \textbf{Manager:} needs the OEE, its three factors, good parts per hour and trends between sessions
+        (\texttt{kpi\_report.py}, CSV export), on a remote dashboard or a phone. This needs the HMI on the network with
+        login, which is a version 2 item.
+\end{itemize}
+
+% ==================================================================
+\section{Results}
+
+\begin{table}[H]
+\centering
+\caption{Results from tests on the real line (29 November 2026).}
+\begin{tabularx}{\linewidth}{@{}L{6cm}X@{}}
+\toprule
+Test & Result \\
+\midrule
+Alvik route, 2 $\times$ 10 laps (4 marks) & 120/120 legs and 40/40 turns completed \\
+Full cycle without pick (route + gate) & 2/2 cycles; order to move at 5.01--5.03 s after IR (target 5 s) \\
+Full cycle with pick, colors fixed & 2/2 cycles, 58.2 s mean cycle; AGV at M4 11.2 s; pick and place 24.9 s \\
+Full session with camera and historian & 2/2 cycles correctly sorted (green and red); cycle 54.2--55.7 s; \\
+ & OEE 90.2\% (availability 90.2\%, performance 100\%, quality 100\%) \\
+Camera decision time & 0.4 s (5 equal frames) \\
+Gate & opens 1.2 s after the IR detection; closes 1 s after the closing IR detects the AGV \\
+Arm position errors & within limits; largest about 4° on J4 at the red bin \\
+\TBD{longer session (5--10 cycles, one without part)} & \TBD{results} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Mark telemetry showed repeatable stops (M4 confirmed at 42.4 cm both times, M1 at 48.9--49.0 cm) and a more variable M2
+stop (23.0--29.5 cm), which depends on where the Alvik is placed at M1.
+
+% ==================================================================
+\section{How to reproduce the system}
+
+\begin{enumerate}
+  \item \textbf{Build the testbed} as in Figure~\ref{fig:testbed} and wire the line Arduino as in Figure~\ref{fig:wiring}.
+  \item \textbf{Flash the firmware} with Arduino CLI:
+\begin{lstlisting}
+arduino-cli upload -p COM8 --fqbn arduino:renesas_uno:unor4wifi arduino/line_controller
+arduino-cli upload -p COM10 --fqbn arduino:esp32:nano_nora alvik/alvik_wifi_agv
+\end{lstlisting}
+        Before flashing the Alvik, copy \texttt{arduino\_secrets.h.example} to \texttt{arduino\_secrets.h} and write the Wi-Fi
+        name and password (this file is not in the repository).
+  \item \textbf{Robot arm:} copy \texttt{robot/*.py} and \texttt{robot/poses.json} to \texttt{\textasciitilde/scada} on the
+        Raspberry Pi; set up the SSH key (see \texttt{docs/robot\_setup.md}). Teach poses with
+        \texttt{robot/teach\_record.ps1}.
+  \item \textbf{PC:} install Python 3.11, \texttt{opencv-python} and \texttt{numpy}; connect the PC to the same Wi-Fi as the
+        Alvik.
+  \item \textbf{Camera ROI:} with the Alvik and a part at M4, run \texttt{python camara/roi\_tool.py}, click 4 points and
+        press \texttt{s}.
+  \item \textbf{Run:} place the Alvik at M1 facing M2 and run
+\begin{lstlisting}
+python orquestador/recorrido.py --pick --camara
+\end{lstlisting}
+        Open \texttt{http://localhost:8080}, start cycles from the Operator panel and finish with \emph{Finish \& close}.
+  \item \textbf{Reports:} \path{python orquestador/kpi_report.py} shows the sessions and their OEE. Options:
+        \texttt{-{}-sesion N} (one session), \texttt{-{}-marcas} (mark telemetry) and \texttt{-{}-exportar} (CSV files).
+  \item \textbf{Without hardware:} open \texttt{hmi/linea.html} for the simulation, or run the test simulator in
+        \texttt{orquestador/sim/}.
+\end{enumerate}
+
+% ==================================================================
+\section{Limitations and version 2}
+
+\begin{itemize}
+  \item \textbf{Gate position.} The SG90 gives no real angle, so "open" means the commanded angle reached 90°. With more
+        hardware: a servo with position feedback or a limit switch on the barrier.
+  \item \textbf{Fixed pick position.} The part is always picked at the same pose on top of the Alvik. Version 2: use the
+        camera to find the part position and correct the pick.
+  \item \textbf{Ground truth by the operator.} Accuracy depends on the operator declaring the color. Version 2: a second
+        sensor (color sensor at the bins) to confirm where each part ended.
+  \item \textbf{No part-in-gripper sensor.} A dropped part is only seen by people. Version 2: a vacuum pressure sensor.
+  \item \textbf{One Arduino for gate and vacuum.} With more boards, the gate and the robot station would each have their own
+        controller, closer to a real plant.
+  \item \textbf{Events lost during a disconnection.} The devices do not buffer data. Version 2: timestamped buffer on the
+        devices, or MQTT with persistent sessions.
+  \item \textbf{HMI only on the PC.} Version 2: HMI on the network with login, a mobile view and a manager dashboard with
+        trends; OPC UA or MQTT to connect to other plant systems.
+  \item \textbf{Power.} No capacitors on the 5 V supply; the servo and the pump share it. Noise on the IR sensors was solved by
+        moving them to the Arduino 5 V; a separate supply or capacitors would make it more robust.
+  \item \textbf{Color sensor of the Alvik.} Hue values look quantized at low brightness (often exactly 240°), so blue
+        detection uses wide thresholds.
+  \item \TBD{other points from the team}
+\end{itemize}
+
+% ==================================================================
+\section{Code}
+
+The code is in the repository \TBD{GitHub URL or attachment}. Main files:
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}L{6.2cm}X@{}}
+\toprule
+File & Content \\
+\midrule
+\path{arduino/line_controller/line_controller.ino} & Line Arduino: gate, IR, traffic light, blink alarm, button, vacuum \\
+\path{alvik/alvik_wifi_agv/alvik_wifi_agv.ino} & Alvik firmware: Wi-Fi TCP server, line following, marks, telemetry \\
+\path{orquestador/recorrido.py} & Orchestrator: process logic, devices, HMI commands \\
+\path{orquestador/historian.py}, \path{kpi.py}, \path{kpi_report.py} & Historian, KPI calculation, reports \\
+\path{orquestador/hmi_server.py}, \path{hmi/linea.html} & HMI server and web page \\
+\path{camara/vision.py}, \path{camara/roi_tool.py} & Camera, ROI and color detection \\
+\path{robot/arm_server.py}, \path{robot/poses.json} & Arm server on the Raspberry Pi and taught poses \\
+\path{docs/BITACORA.md} & Full log of every change and test (Spanish) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Video}
+\TBD{link to the video of the running system}
+
+\end{document}

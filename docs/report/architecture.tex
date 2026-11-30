@@ -1,0 +1,69 @@
+% System architecture diagram (TikZ). Included from main.tex.
+\begin{tikzpicture}[
+    font=\sffamily\scriptsize,
+    box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, inner sep=3pt, fill=white},
+    dev/.style={box, fill=gray!8},
+    ctl/.style={box, fill=blue!7, minimum width=31mm},
+    pc/.style={box, fill=teal!8, minimum width=30mm},
+    lvl/.style={font=\sffamily\bfseries\scriptsize, rotate=90, anchor=south},
+    arr/.style={-{Stealth[length=2mm]}, thick},
+    both/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick},
+    lab/.style={font=\sffamily\tiny, fill=white, inner sep=1pt, align=center}
+  ]
+  % ---------------------------------------------------------------- level bands
+  \fill[gray!4]  (-0.6,-0.9) rectangle (16.3,1.3);
+  \fill[blue!3]  (-0.6,1.5)  rectangle (16.3,3.9);
+  \fill[teal!4]  (-0.6,4.1)  rectangle (16.3,9.6);
+  \node[lvl] at (-0.25,0.2) {ISA-95 L0};
+  \node[lvl] at (-0.25,2.7) {ISA-95 L1};
+  \node[lvl] at (-0.25,6.85) {ISA-95 L2};
+
+  % ---------------------------------------------------------------- level 0: field devices
+  \node[dev] (ir)   at (1.4,0.2)  {IR-A / IR-B\\E18-D80NK};
+  \node[dev] (btn)  at (3.4,0.2)  {Part button};
+  \node[dev] (gate) at (5.4,0.2)  {Gate servo SG90\\+ traffic light LEDs};
+  \node[dev] (vac)  at (7.7,0.2)  {Vacuum pump\\+ valve};
+  \node[dev] (agvs) at (10.0,0.2) {Alvik line + color\\sensors, motors, IMU};
+  \node[dev] (cam)  at (12.2,0.2) {USB camera\\(M4 station)};
+  \node[dev] (arm)  at (14.75,0.2) {myCobot joints\\(servos + encoders)};
+
+  % ---------------------------------------------------------------- level 1: controllers
+  \node[ctl, minimum width=74mm] (uno)  at (4.55,2.7)  {\textbf{Arduino UNO R4 WiFi}\\\texttt{line\_controller.ino}\\gate logic, debounce, vacuum};
+  \node[ctl] (alv)  at (10.0,2.7) {\textbf{Alvik (Nano ESP32)}\\\texttt{alvik\_wifi\_agv.ino}\\line following, marks, safety};
+  \node[ctl, minimum width=27mm] (pi)   at (14.75,2.7) {\textbf{myCobot Pi}\\\texttt{arm\_server.py}\\poses, J4 check};
+
+  % ---------------------------------------------------------------- level 2: PC
+  \node[pc] (orch)  at (7.0,5.0) {\textbf{Orchestrator} \texttt{recorrido.py}\\data acquisition + process logic\\(timestamps from one clock)};
+  \node[pc] (vis)   at (11.9,5.0) {\textbf{Vision} \texttt{camara/vision.py}\\ROI + HSV color decision};
+  \node[pc] (kpi)   at (3.2,6.9) {\textbf{KPI} \texttt{kpi.py}\\OEE, accuracy, times\\(after every cycle)};
+  \node[pc] (hist)  at (7.0,6.9) {\textbf{Historian} \texttt{historian.py}\\SQLite \texttt{data/scada.db}\\+ CSV log per run};
+  \node[pc] (hmis)  at (11.2,6.9) {\textbf{HMI server} \texttt{hmi\_server.py}\\HTTP + Server-Sent Events\\\texttt{localhost:8080}};
+  \node[pc] (rep)   at (3.2,8.8) {\textbf{Reports} \texttt{kpi\_report.py}\\per cycle, per mark, CSV export};
+  \node[pc] (web)   at (11.2,8.8) {\textbf{HMI (web browser)} \texttt{linea.html}\\line view, OEE, camera, events,\\operator + maintenance buttons};
+  \node[box, fill=yellow!15] (op) at (15.0,8.8) {Operator /\\technician /\\manager};
+
+  % ---------------------------------------------------------------- links L0 -> L1
+  \draw[arr] (ir) -- (ir |- uno.south);
+  \draw[arr] (btn) -- (btn |- uno.south);
+  \draw[arr] (uno.south -| gate) -- (gate);
+  \draw[arr] (uno.south -| vac) -- (vac);
+  \draw[both] (agvs) -- (alv);
+  \draw[both] (arm) -- (arm |- pi.south);
+
+  % ---------------------------------------------------------------- links L1 -> L2
+  \draw[both] (uno.north) -- node[lab, pos=0.45]{USB serial\\9600 baud, text lines} (uno.north |- orch.south);
+  \draw[both] (alv.north) -- node[lab, pos=0.45]{Wi-Fi TCP :5000\\(ISECapstone)} (alv.north |- orch.south);
+  \draw[both] (pi.north) |- node[lab, pos=0.2]{SSH over\\Ethernet} (8.4,4.3) -- (8.4,4.55);
+  \draw[arr] (cam.north) -- ++(0,1.1) -| node[lab, pos=0.3]{USB video} (vis.south);
+  \draw[both] (vis.west) -- (orch.east |- vis.west);
+
+  % ---------------------------------------------------------------- links inside L2
+  \draw[arr] (orch) -- node[lab]{every event} (hist);
+  \draw[arr] (orch.north west) -- node[lab, pos=0.5]{cycle record} (kpi.south);
+  \draw[arr] (kpi) -- node[lab]{KPI rows} (hist);
+  \draw[arr] (orch.north east) -- node[lab, pos=0.55]{events + KPI} (hmis.south west);
+  \draw[arr] (hist.north west) -- (rep.south east);
+  \draw[both] (hmis) -- node[lab]{SSE / POST} (web);
+  \draw[both] (web) -- (op);
+  \draw[arr] (vis.north) -- node[lab, pos=0.5]{MJPEG} (hmis.south east);
+\end{tikzpicture}

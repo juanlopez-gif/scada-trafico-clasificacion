@@ -18,3 +18,9 @@ alvik/logs/
 orquestador/logs/
 camara/capturas/
 data/
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.fls
+docs/report/*.fdb_latexmk
+docs/report/*.toc
+docs/report/*.out

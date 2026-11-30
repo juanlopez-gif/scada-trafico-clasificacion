@@ -319,7 +319,7 @@ class Route:
         def num(x, i=None):
             try:
                 return float(x.split(',')[i]) if i is not None else float(x)
-            except (AttributeError, IndexError, ValueError):
+            except (AttributeError, IndexError, ValueError, TypeError):    # dato ausente (None) o mal formado
                 return None
 
         def record(mark, kind, d, extra):
@@ -786,6 +786,14 @@ def main():
         robot.send('STOP')
         robot.wait_for('IDLE', 2)
         j.add('PC', 'ABORTADO', 'Ctrl-C')
+        if lap_t0:
+            close_cycle(i, lap_t0, 'ABORTADO')
+        rc = 1
+    except Exception as e:                            # fallo del programa: parar el Alvik y dejar constancia
+        import traceback
+        traceback.print_exc()
+        robot.send('STOP')
+        j.add('PC', 'ABORTADO', f'error del programa: {type(e).__name__}: {e}')
         if lap_t0:
             close_cycle(i, lap_t0, 'ABORTADO')
         rc = 1

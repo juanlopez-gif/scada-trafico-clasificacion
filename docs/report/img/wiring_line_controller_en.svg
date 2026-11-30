@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 990" width="1200" height="990" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="990" fill="#ffffff"/>
+
+  <!-- Titulo -->
+  <text x="600" y="42" text-anchor="middle" font-size="26" font-weight="700" fill="#111">Line Arduino wiring (line_controller.ino)</text>
+  <text x="600" y="70" text-anchor="middle" font-size="15" fill="#555">Vacuum + gate + traffic light + button on one Arduino UNO R4 WiFi (USB to PC, COM8, 9600 baud)</text>
+
+  <!-- Cabeceras de columna -->
+  <g font-size="13" font-weight="700" fill="#666">
+    <text x="165" y="104" text-anchor="middle">ARDUINO</text>
+    <text x="375" y="104" text-anchor="middle">SIGNAL WIRE</text>
+    <text x="595" y="104" text-anchor="middle">COMPONENT</text>
+    <text x="830" y="104" text-anchor="middle">POWER</text>
+    <text x="1080" y="104" text-anchor="middle">FUNCTION</text>
+  </g>
+  <line x1="40" y1="114" x2="1160" y2="114" stroke="#ddd"/>
+  <text x="835" y="128" text-anchor="middle" font-size="11" fill="#d22">+5V EXTERNAL = same supply for servo and vacuum (IR sensors on the Arduino 5V)</text>
+
+  <!-- Arduino -->
+  <rect x="50" y="125" width="230" height="680" rx="14" fill="#00878f"/>
+  <text x="150" y="160" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">Arduino</text>
+  <text x="150" y="182" text-anchor="middle" font-size="15" fill="#fff">UNO R4 WiFi</text>
+  <rect x="60" y="770" width="90" height="26" rx="4" fill="#fff"/>
+  <text x="105" y="788" text-anchor="middle" font-size="13" font-weight="700" fill="#00878f">USB → PC</text>
+
+  <!-- Estilos reutilizados -->
+  <defs>
+    <g id="dot"><circle r="5" fill="#fff" stroke="#111" stroke-width="2"/></g>
+  </defs>
+
+  <!-- ===== Fila 1: pulsador D2 ===== -->
+  <g>
+    <text x="268" y="215" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D2</text>
+    <line x1="280" y1="210" x2="470" y2="210" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="210"/>
+    <text x="375" y="202" text-anchor="middle" font-size="12" fill="#555">any wire</text>
+    <rect x="470" y="185" width="250" height="50" rx="8" fill="#f4f4f4" stroke="#333" stroke-width="2"/>
+    <!-- simbolo pulsador de 4 patas: patas en diagonal marcadas -->
+    <rect x="488" y="196" width="28" height="28" rx="3" fill="#ddd" stroke="#333" stroke-width="1.5"/>
+    <circle cx="502" cy="210" r="8" fill="#555"/>
+    <line x1="488" y1="199" x2="480" y2="199" stroke="#e05000" stroke-width="3"/>
+    <line x1="516" y1="221" x2="524" y2="221" stroke="#e05000" stroke-width="3"/>
+    <line x1="488" y1="221" x2="480" y2="221" stroke="#bbb" stroke-width="3"/>
+    <line x1="516" y1="199" x2="524" y2="199" stroke="#bbb" stroke-width="3"/>
+    <text x="622" y="205" text-anchor="middle" font-size="15" font-weight="700">"Part loaded" button</text>
+    <text x="622" y="224" text-anchor="middle" font-size="12" fill="#e05000" font-weight="700">4 pins: use 2 DIAGONAL pins</text>
+    <line x1="720" y1="210" x2="780" y2="210" stroke="#777" stroke-width="4"/>
+    <rect x="780" y="199" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="215" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="206" font-size="13" fill="#222">Pressed by the operator at M1</text>
+    <text x="990" y="223" font-size="13" fill="#222">→ BUTTON PIECE message</text>
+  </g>
+
+  <!-- ===== Fila 2: servo D3 ===== -->
+  <g>
+    <text x="268" y="295" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D3</text>
+    <line x1="280" y1="290" x2="470" y2="290" stroke="#e0b000" stroke-width="5"/>
+    <use href="#dot" x="280" y="290"/>
+    <text x="375" y="282" text-anchor="middle" font-size="12" fill="#a07e00" font-weight="700">yellow</text>
+    <rect x="470" y="262" width="250" height="56" rx="8" fill="#e8f0ff" stroke="#2456b8" stroke-width="2"/>
+    <text x="595" y="286" text-anchor="middle" font-size="15" font-weight="700">Servo SG90 (gate)</text>
+    <text x="595" y="305" text-anchor="middle" font-size="12" fill="#555">0° closed · 90° open</text>
+    <line x1="720" y1="278" x2="780" y2="278" stroke="#d22" stroke-width="4"/>
+    <text x="750" y="272" text-anchor="middle" font-size="11" fill="#d22" font-weight="700">red</text>
+    <rect x="780" y="267" width="110" height="22" rx="4" fill="#fff" stroke="#d22" stroke-width="2.5"/>
+    <text x="835" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#d22">+5V EXTERNAL</text>
+    <line x1="720" y1="304" x2="780" y2="304" stroke="#8b4513" stroke-width="4"/>
+    <text x="750" y="320" text-anchor="middle" font-size="11" fill="#8b4513" font-weight="700">brown</text>
+    <rect x="780" y="293" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="309" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="286" font-size="13" fill="#222">Opens and closes the gate</text>
+    <text x="990" y="303" font-size="13" fill="#222">(angle from servo.read())</text>
+  </g>
+
+  <!-- ===== Fila 3: IR-A D4 ===== -->
+  <g>
+    <text x="268" y="375" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D4</text>
+    <line x1="280" y1="370" x2="470" y2="370" stroke="#111" stroke-width="5"/>
+    <use href="#dot" x="280" y="370"/>
+    <text x="375" y="362" text-anchor="middle" font-size="12" fill="#111" font-weight="700">black</text>
+    <rect x="470" y="342" width="250" height="56" rx="8" fill="#fff3e6" stroke="#c46a00" stroke-width="2"/>
+    <text x="595" y="366" text-anchor="middle" font-size="15" font-weight="700">IR-A  E18-D80NK</text>
+    <text x="595" y="385" text-anchor="middle" font-size="12" fill="#555">before the gate, M2 side</text>
+    <line x1="720" y1="358" x2="780" y2="358" stroke="#8b4513" stroke-width="4"/>
+    <text x="750" y="352" text-anchor="middle" font-size="11" fill="#8b4513" font-weight="700">brown</text>
+    <rect x="780" y="347" width="110" height="22" rx="4" fill="#d22"/>
+    <text x="835" y="363" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">+5V Arduino</text>
+    <line x1="720" y1="384" x2="780" y2="384" stroke="#1f5fd1" stroke-width="4"/>
+    <text x="750" y="400" text-anchor="middle" font-size="11" fill="#1f5fd1" font-weight="700">blue</text>
+    <rect x="780" y="373" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="389" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="366" font-size="13" fill="#222">Outbound: sees the Alvik → opens</text>
+    <text x="990" y="383" font-size="13" fill="#222">Return: closes after the AGV</text>
+  </g>
+
+  <!-- ===== Fila 4: IR-B D5 ===== -->
+  <g>
+    <text x="268" y="455" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D5</text>
+    <line x1="280" y1="450" x2="470" y2="450" stroke="#111" stroke-width="5"/>
+    <use href="#dot" x="280" y="450"/>
+    <text x="375" y="442" text-anchor="middle" font-size="12" fill="#111" font-weight="700">black</text>
+    <rect x="470" y="422" width="250" height="56" rx="8" fill="#fff3e6" stroke="#c46a00" stroke-width="2"/>
+    <text x="595" y="446" text-anchor="middle" font-size="15" font-weight="700">IR-B  E18-D80NK</text>
+    <text x="595" y="465" text-anchor="middle" font-size="12" fill="#555">after the gate, M3 side</text>
+    <line x1="720" y1="438" x2="780" y2="438" stroke="#8b4513" stroke-width="4"/>
+    <text x="750" y="432" text-anchor="middle" font-size="11" fill="#8b4513" font-weight="700">brown</text>
+    <rect x="780" y="427" width="110" height="22" rx="4" fill="#d22"/>
+    <text x="835" y="443" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">+5V Arduino</text>
+    <line x1="720" y1="464" x2="780" y2="464" stroke="#1f5fd1" stroke-width="4"/>
+    <text x="750" y="480" text-anchor="middle" font-size="11" fill="#1f5fd1" font-weight="700">blue</text>
+    <rect x="780" y="453" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="469" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="446" font-size="13" fill="#222">Outbound: closes after the AGV</text>
+    <text x="990" y="463" font-size="13" fill="#222">Return: sees the Alvik → opens</text>
+  </g>
+
+  <!-- ===== Filas 5-7: semaforo D6 D7 D8 ===== -->
+  <g>
+    <!-- D6 rojo -->
+    <text x="268" y="530" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D6</text>
+    <line x1="280" y1="525" x2="470" y2="525" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="525"/>
+    <rect x="335" y="515" width="80" height="20" rx="3" fill="#f6e7c8" stroke="#333" stroke-width="1.5"/>
+    <text x="375" y="530" text-anchor="middle" font-size="12" font-weight="700">220 Ω</text>
+    <rect x="470" y="505" width="250" height="40" rx="8" fill="#f4f4f4" stroke="#333" stroke-width="2"/>
+    <circle cx="500" cy="525" r="12" fill="#e02020" stroke="#600" stroke-width="1.5"/>
+    <text x="525" y="530" font-size="15" font-weight="700">Red LED</text>
+    <line x1="720" y1="525" x2="780" y2="525" stroke="#777" stroke-width="4"/>
+    <rect x="780" y="514" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="530" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="530" font-size="13" fill="#222">Gate closed</text>
+
+    <!-- D7 amarillo -->
+    <text x="268" y="590" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D7</text>
+    <line x1="280" y1="585" x2="470" y2="585" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="585"/>
+    <rect x="335" y="575" width="80" height="20" rx="3" fill="#f6e7c8" stroke="#333" stroke-width="1.5"/>
+    <text x="375" y="590" text-anchor="middle" font-size="12" font-weight="700">220 Ω</text>
+    <rect x="470" y="565" width="250" height="40" rx="8" fill="#f4f4f4" stroke="#333" stroke-width="2"/>
+    <circle cx="500" cy="585" r="12" fill="#f2c200" stroke="#7a6000" stroke-width="1.5"/>
+    <text x="525" y="590" font-size="15" font-weight="700">Yellow LED</text>
+    <line x1="720" y1="585" x2="780" y2="585" stroke="#777" stroke-width="4"/>
+    <rect x="780" y="574" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="590" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="590" font-size="13" fill="#222">Gate moving</text>
+
+    <!-- D8 verde -->
+    <text x="268" y="650" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D8</text>
+    <line x1="280" y1="645" x2="470" y2="645" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="645"/>
+    <rect x="335" y="635" width="80" height="20" rx="3" fill="#f6e7c8" stroke="#333" stroke-width="1.5"/>
+    <text x="375" y="650" text-anchor="middle" font-size="12" font-weight="700">220 Ω</text>
+    <rect x="470" y="625" width="250" height="40" rx="8" fill="#f4f4f4" stroke="#333" stroke-width="2"/>
+    <circle cx="500" cy="645" r="12" fill="#1aa64a" stroke="#0a4d22" stroke-width="1.5"/>
+    <text x="525" y="650" font-size="15" font-weight="700">Green LED</text>
+    <line x1="720" y1="645" x2="780" y2="645" stroke="#777" stroke-width="4"/>
+    <rect x="780" y="634" width="110" height="22" rx="4" fill="#111"/>
+    <text x="835" y="650" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">GND</text>
+    <text x="990" y="650" font-size="13" fill="#222">Gate open → Alvik may go</text>
+
+    <text x="595" y="681" text-anchor="middle" font-size="12" fill="#555">long leg (+) to the resistor · short leg (−) to GND</text>
+  </g>
+
+  <!-- ===== Filas 8-9: vacio D9 D10 ===== -->
+  <g>
+    <text x="268" y="725" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D9</text>
+    <line x1="280" y1="720" x2="470" y2="720" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="720"/>
+    <text x="268" y="765" text-anchor="end" font-size="17" font-weight="700" fill="#fff">D10</text>
+    <line x1="280" y1="760" x2="470" y2="760" stroke="#777" stroke-width="4"/>
+    <use href="#dot" x="280" y="760"/>
+    <text x="375" y="745" text-anchor="middle" font-size="12" fill="#555">existing wiring</text>
+    <rect x="470" y="700" width="250" height="80" rx="8" fill="#eef7ee" stroke="#2c7a2c" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="595" y="725" text-anchor="middle" font-size="15" font-weight="700">Pump (D9)</text>
+    <text x="595" y="765" text-anchor="middle" font-size="15" font-weight="700">Valve (D10)</text>
+    <text x="595" y="745" text-anchor="middle" font-size="12" fill="#555">existing power stage</text>
+    <text x="835" y="745" text-anchor="middle" font-size="12" fill="#d22" font-weight="700">+5V EXTERNAL</text>
+    <text x="990" y="733" font-size="13" fill="#222">myCobot suction cup</text>
+    <text x="990" y="750" font-size="13" fill="#222">p / r / o commands from the PC</text>
+  </g>
+
+  <!-- ===== Notas ===== -->
+  <rect x="40" y="822" width="1120" height="150" rx="10" fill="#fff8e1" stroke="#e0b000" stroke-width="2"/>
+  <text x="60" y="848" font-size="15" font-weight="700" fill="#7a5a00">Notes</text>
+  <g font-size="14" fill="#222">
+    <text x="60" y="872">1. All GNDs connected: Arduino, external supply, IR, servo, vacuum, LEDs and button. The external +5 V is NOT connected to the Arduino 5V pin.</text>
+    <text x="60" y="895">2. External 5 V supply, 2 A or more (servo + pump). The IR sensors use the Arduino 5V to avoid pump and servo noise.</text>
+    <text x="60" y="918">3. IR sensors and button need no external resistors: the Arduino uses INPUT_PULLUP (IR detects = LOW, pressed = LOW).</text>
+    <text x="60" y="941">4. 4-pin button: pins are joined in pairs inside. Use two diagonal pins (orange): one to D2, the other to GND; the other two stay free.</text>
+  </g>
+</svg>

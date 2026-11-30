@@ -501,3 +501,36 @@
 - **Simulador:** manda las lecturas nuevas con ruido y una batería que baja.
 - Probado con el simulador: 2 ciclos → 12 lecturas en `marks`, informe con los 6 grupos (M2/M4 parada ida, M3 cruce ida, M3/M1 parada
   vuelta, M2 cruce vuelta) y batería 95 → 91 %.
+- **Primera prueba real con telemetría (20:16):** el firmware nuevo del Alvik ya estaba subido (`INFO parada hsv=233.7,1.00,0.03
+  line=416,60,68 dist=16.4`). Pick rojo correcto (cámara `red` en 0.4 s, exactitud 1/1). Pero el programa se cayó al llegar a M3 de
+  vuelta: `TypeError` en `mark_telemetry` porque en esa parada no hubo `INFO marca cruzada recto` (el Alvik no tuvo que ir en recto
+  sobre la marca) y `num(None)` no capturaba `TypeError`. Corregido (dato ausente → `None`) y probado con esa misma traza.
+  Además, cualquier error inesperado del programa ahora manda STOP al Alvik, se registra como `ABORTADO` con el error y cierra el
+  ciclo en la base de datos (antes solo salía el traceback y el ciclo no se guardaba).
+- **Primera sesión real completa en el historian (sesión 2, 20:19–20:21):** 2 ciclos con cámara y pick (verde declarado → cámara
+  `green` → contenedor amarillo; rojo → `red` → azul), exactitud 2/2. Ciclos de 55.7 y 54.2 s; Alvik parado en M4 11.0–11.1 s; pick
+  completo 24.6–24.9 s. **OEE 90.2 %** (disponibilidad 90.2 %, por la espera en M1 entre ciclos; rendimiento 100 %; calidad 100 %).
+  `data/scada.db`: 2 sesiones, 261 eventos, 2 ciclos, 15 lecturas de marca, 2 filas de KPI (la sesión 1 es la que se cayó).
+  - Telemetría por marca: distancias muy repetibles en las marcas de llegada (M4 ida 42.4 cm las dos veces, M1 vuelta 48.9–49.0) y más
+    variables en M2 ida (23.0–29.5 cm, depende de dónde se colocó el Alvik en M1). H sale casi siempre exactamente 240.0: el color de
+    la librería parece cuantizado con brillos tan bajos (V ~0.03). En M3 cruzada a la ida los sensores de línea suman ~1010 (ya sobre
+    negro al confirmar el azul) frente a ~200 en el resto: el azul se confirma al final de esa marca.
+
+### 2026-11-29 — Documento del proyecto (LaTeX, en inglés)
+- **Petición del usuario:** empezar el documento en LaTeX, en inglés sencillo, sin frases del tipo "no es X sino Y", con huecos para
+  imágenes (salvo capturas que pueda tomar yo) y la BOM con huecos donde falte información.
+- **`docs/report/main.tex`** → `main.pdf` (15 páginas, compila con `latexmk -pdf` sin errores ni desbordes). Secciones: resumen,
+  historia del sistema (ciclo M1–M4), arquitectura (diagrama TikZ `architecture.tex` por niveles ISA-95 con protocolos y dónde se
+  adquiere, procesa, guarda, calcula y visualiza), BOM, SBOM (versiones reales: Arduino CLI 1.6.0, núcleo renesas_uno 1.5.3,
+  Servo 1.3.0, esp32 2.0.18-arduino.5, Arduino_Alvik 1.1.1, Python 3.11.8, SQLite 3.43.1, OpenCV 4.13.0, NumPy 2.4.2; en la Pi
+  Raspbian 10, Python 3.7.3, pymycobot 2.5.3), decisiones (conexiones con ventajas e inconvenientes, contexto de datos con unidades,
+  muestreo, transmisión, almacenamiento, filtrado, cortes de comunicación, tipo de almacenamiento y retención, KPI y dónde se
+  calculan, visualización por tipo de usuario), resultados reales, cómo reproducirlo, limitaciones y versión 2, código y vídeo.
+- **Capturas tomadas por mí:** HMI en simulación (`img/hmi_simulation.png`, con Edge headless y el parámetro nuevo
+  `?autostart=1&speed=8` de la HMI), vista de la cámara con la ROI (`img/camera_roi.jpg`, sin personas) y el esquema de cableado
+  traducido al inglés (`make_wiring_en.py` → `img/wiring_line_controller_en.svg/.png`).
+- **Huecos marcados en rojo (`\TBD`, `\imgplaceholder`):** autores, curso, foto del testbed, HMI en directo, cámara con pieza,
+  modelos de cámara/bomba/válvula/etapa de potencia/fuente, cantidades, ritmo del bucle del Arduino y del Alvik, resultados de una
+  sesión larga, URL del repositorio y del vídeo.
+- De paso, en la HMI: las barras del OEE no se rellenaban (eran `span` en línea), la etiqueta del semáforo pisaba la de IR-A y la
+  simulación manda ya batería y lecturas de marca.
