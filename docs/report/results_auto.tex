@@ -1,10 +1,11 @@
-% Generado por orquestador/results_latex.py el 2026-11-29 20:55 desde data/scada.db (sesiones >= 1). No editar a mano.
-\newcommand{\resultsgenerated}{2026-11-29 20:55}
+% Generado por orquestador/results_latex.py el 2026-11-30 19:33 desde data/scada.db (sesiones >= 1). No editar a mano.
+\newcommand{\resultsgenerated}{2026-11-30 19:33}
 \begin{table}[H]\centering\footnotesize\setlength{\tabcolsep}{4pt}
 \caption{Sessions stored in the historian and their final KPIs (one row per run of the orchestrator).}\label{tab:sessions}
 \begin{tabular}{@{}rlrrrrrrrr@{}}\toprule
 Session & Start (UTC) & Cycles & Good & Aborted & OEE & Avail. & Perf. & Quality & Accuracy \\\midrule
 2 & 2026-11-30 01:19 & 2 & 2 & 0 & 90.2\,\% & 90.2\,\% & 100.0\,\% & 100.0\,\% & 100.0\,\% \\
+5 & 2026-11-30 23:54 & 24 & 21 & 0 & 77.5\,\% & 88.5\,\% & 100.0\,\% & 87.5\,\% & 91.3\,\% \\
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
 \caption{Every cycle stored in the \texttt{cycles} table.}\label{tab:cycles}
@@ -12,49 +13,82 @@ Session & Start (UTC) & Cycles & Good & Aborted & OEE & Avail. & Perf. & Quality
 Ses. & Cycle & Result & Declared & Camera & Bin & Grade & Cycle [s] & AGV at M4 [s] & Pick [s] & Camera [s] \\\midrule
 2 & 1 & OK & green & green & green & OK & 55.7 & 11.0 & 24.9 & 0.3 \\
 2 & 2 & OK & red & red & red & OK & 54.2 & 11.1 & 24.6 & 0.4 \\
+5 & 1 & OK & red & red & red & OK & 55.2 & 10.4 & 24.0 & 0.6 \\
+5 & 2 & OK & red & red & red & OK & 53.7 & 10.7 & 24.3 & 0.3 \\
+5 & 3 & OK & green & green & green & OK & 54.6 & 11.1 & 25.1 & 0.7 \\
+5 & 4 & OK & unknown & none & -- & SIN & 50.7 & -- & -- & 8.0 \\
+5 & 5 & OK & red & green & green & ERROR & 54.0 & 11.1 & 25.0 & 0.4 \\
+5 & 6 & OK & red & none & -- & NO & 50.6 & -- & -- & 8.0 \\
+5 & 7 & OK & red & red & red & OK & 54.3 & 11.1 & 24.6 & 0.6 \\
+5 & 8 & OK & green & green & green & OK & 53.8 & 10.7 & 24.6 & 0.4 \\
+5 & 9 & OK & green & green & green & OK & 54.2 & 11.1 & 24.9 & 0.4 \\
+5 & 10 & OK & red & red & red & OK & 54.2 & 11.3 & 24.9 & 0.3 \\
+5 & 11 & OK & red & red & red & OK & 54.0 & 11.0 & 24.5 & 0.4 \\
+5 & 12 & OK & green & green & green & OK & 54.3 & 11.4 & 25.3 & 0.4 \\
+5 & 13 & OK & red & red & red & OK & 54.1 & 11.0 & 24.6 & 0.4 \\
+5 & 14 & OK & green & green & green & OK & 53.8 & 11.1 & 25.0 & 0.3 \\
+5 & 15 & OK & red & red & red & OK & 54.0 & 11.0 & 24.6 & 0.3 \\
+5 & 16 & OK & red & red & red & OK & 54.1 & 11.0 & 24.6 & 0.4 \\
+5 & 17 & OK & green & green & green & OK & 54.0 & 11.1 & 25.0 & 0.3 \\
+5 & 18 & OK & green & green & green & OK & 54.0 & 10.7 & 24.5 & 0.4 \\
+5 & 19 & OK & red & red & red & OK & 54.4 & 11.4 & 24.9 & 0.3 \\
+5 & 20 & OK & red & red & red & OK & 54.4 & 11.1 & 24.6 & 0.4 \\
+5 & 21 & OK & green & green & green & OK & 54.6 & 11.3 & 25.2 & 0.4 \\
+5 & 22 & OK & green & green & green & OK & 53.7 & 10.7 & 24.7 & 0.3 \\
+5 & 23 & OK & red & red & red & OK & 54.4 & 11.4 & 25.0 & 0.4 \\
+5 & 24 & OK & red & red & red & OK & 54.2 & 11.1 & 24.6 & 0.3 \\
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\small
 \caption{Duration of each step over all completed cycles (seconds): number of samples, mean $\pm$ standard deviation, and range. Leg times come from the \texttt{marks} table, gate times from the Arduino events.}\label{tab:steps}
 \begin{tabular}{@{}lrll@{}}\toprule Step & n & Mean $\pm$ SD [s] & Range [s] \\\midrule
-Full cycle & 2 & 54.92 $\pm$ 1.05 & 54.18--55.67 \\
-Leg M1 $\rightarrow$ M2 & 3 & 7.29 $\pm$ 0.92 & 6.23--7.86 \\
-Leg M2 $\rightarrow$ M4 & 3 & 11.05 $\pm$ 0.03 & 11.01--11.07 \\
-Leg M4 $\rightarrow$ M3 & 2 & 4.36 $\pm$ 0.03 & 4.34--4.38 \\
-Leg M3 $\rightarrow$ M1 & 2 & 12.89 $\pm$ 0.06 & 12.85--12.93 \\
-Gate wait (IR detection to order to move) & 4 & 3.04 $\pm$ 0.01 & 3.03--3.04 \\
-AGV stopped at M4 (arrival to arm clear) & 2 & 11.04 $\pm$ 0.03 & 11.02--11.06 \\
-Pick and place (to arm at home) & 2 & 24.75 $\pm$ 0.23 & 24.59--24.91 \\
-Camera decision & 2 & 0.38 $\pm$ 0.04 & 0.35--0.41 \\
-Gate opening (OPENING to OPEN) & 6 & 1.17 $\pm$ 0.00 & 1.17--1.17 \\
-Gate closing (CLOSING to CLOSED) & 5 & 1.17 $\pm$ 0.00 & 1.17--1.18 \\
-Closing IR detection to CLOSING (target 1 s) & 5 & 1.03 $\pm$ 0.00 & 1.03--1.04 \\
+Full cycle & 26 & 53.96 $\pm$ 1.06 & 50.63--55.67 \\
+Leg M1 $\rightarrow$ M2 & 27 & 6.36 $\pm$ 0.53 & 6.06--7.86 \\
+Leg M2 $\rightarrow$ M4 & 27 & 11.05 $\pm$ 0.07 & 10.93--11.22 \\
+Leg M4 $\rightarrow$ M3 & 26 & 4.37 $\pm$ 0.05 & 4.29--4.51 \\
+Leg M3 $\rightarrow$ M1 & 26 & 12.88 $\pm$ 0.06 & 12.75--13.01 \\
+Gate wait (IR detection to order to move) & 52 & 3.03 $\pm$ 0.01 & 3.00--3.05 \\
+AGV stopped at M4 (arrival to arm clear) & 24 & 11.04 $\pm$ 0.25 & 10.41--11.43 \\
+Pick and place (to arm at home) & 24 & 24.75 $\pm$ 0.30 & 23.98--25.28 \\
+Camera decision & 24 & 0.40 $\pm$ 0.09 & 0.32--0.67 \\
+Gate opening (OPENING to OPEN) & 55 & 1.17 $\pm$ 0.00 & 1.16--1.18 \\
+Gate closing (CLOSING to CLOSED) & 53 & 1.17 $\pm$ 0.00 & 1.17--1.18 \\
+Closing IR detection to CLOSING (target 1 s) & 53 & 1.03 $\pm$ 0.00 & 1.03--1.04 \\
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\small
 \caption{Alvik telemetry at each mark (\texttt{marks} table): hue, line-sensor sum and distance from the start of the leg when the mark is confirmed. "stop" = the Alvik stops on the mark, "pass" = it crosses it without stopping.}\label{tab:marks}
 \begin{tabular}{@{}lllrlll@{}}\toprule Dir. & Mark & Type & n & Hue [°] & Line sum & Distance [cm] \\\midrule
-outbound & M2 & stop & 3 & 240.0 $\pm$ 0.0 & 194 $\pm$ 1 & 27.3 $\pm$ 3.7 \\
-outbound & M3 & pass & 3 & 232.1 $\pm$ 6.9 & 978 $\pm$ 72 & 19.3 $\pm$ 0.1 \\
-outbound & M4 & stop & 3 & 234.1 $\pm$ 10.2 & 222 $\pm$ 5 & 42.5 $\pm$ 0.1 \\
-return & M3 & stop & 2 & 210.1 $\pm$ 2.2 & 414 $\pm$ 68 & 16.5 $\pm$ 0.1 \\
-return & M2 & pass & 2 & 240.0 $\pm$ 0.0 & 220 $\pm$ 4 & 19.4 $\pm$ 0.1 \\
-return & M1 & stop & 2 & 234.7 $\pm$ 0.0 & 206 $\pm$ 3 & 49.0 $\pm$ 0.1 \\
+outbound & M2 & stop & 27 & 240.0 $\pm$ 0.0 & 189 $\pm$ 6 & 23.6 $\pm$ 2.1 \\
+outbound & M3 & pass & 27 & 231.2 $\pm$ 9.8 & 993 $\pm$ 75 & 19.4 $\pm$ 0.2 \\
+outbound & M4 & stop & 27 & 228.6 $\pm$ 9.2 & 292 $\pm$ 41 & 42.5 $\pm$ 0.2 \\
+return & M3 & stop & 26 & 217.1 $\pm$ 10.2 & 466 $\pm$ 70 & 16.5 $\pm$ 0.2 \\
+return & M2 & pass & 26 & 240.0 $\pm$ 0.0 & 205 $\pm$ 5 & 19.3 $\pm$ 0.2 \\
+return & M1 & stop & 26 & 235.5 $\pm$ 4.8 & 197 $\pm$ 5 & 48.9 $\pm$ 0.1 \\
 \bottomrule\end{tabular}\end{table}
-\noindent Alvik battery during these runs: from 90\,\% to 89\,\% (10 readings at the stops).\par
+\noindent Alvik battery during these runs: from 90\,\% to 89\,\% (106 readings at the stops).\par
 \begin{table}[H]\centering\small
 \caption{System measurements taken by the orchestrator at the start and end of each session (\texttt{measurements} table), aggregated over all sessions.}\label{tab:measurements}
 \begin{tabular}{@{}lrlll@{}}\toprule Measurement & Samples & Mean & Min--max & Unit \\\midrule
-\multicolumn{5}{c}{no measurements yet: run the orchestrator with the latest firmware} \\
+Line Arduino round trip (STATUS, USB serial) & 20 & 95.49 & 0.00--255.78 & ms \\
+Line Arduino main loop rate & 2 & 67429.00 & 67049.00--67809.00 & Hz \\
+Line Arduino slowest loop pass & 2 & 22.50 & 22.00--23.00 & us \\
+Alvik round trip (PING/PONG, Wi-Fi TCP) & 20 & 27.99 & 0.00--175.26 & ms \\
+Alvik control loop rate & 2 & 50.00 & 50.00--50.00 & Hz \\
+Alvik slowest loop pass & 2 & 22.50 & 22.00--23.00 & ms \\
+Robot arm round trip (angles, SSH) & 10 & 80.70 & 77.65--87.86 & ms \\
+Camera frame rate & 2 & 10.73 & 10.56--10.91 & fps \\
+Alvik battery & 2 & 92.00 & 89.00--95.00 & \% \\
 \bottomrule\end{tabular}\end{table}
 \begin{table}[H]\centering\small
-\caption{Data volume in the historian: 261 events (130 per cycle on average), database file 80\,kB.}\label{tab:volume}
+\caption{Data volume in the historian: 2342 events (90 per cycle on average), database file 412\,kB.}\label{tab:volume}
 \begin{tabular}{@{}lr@{}}\toprule Event source & Events \\\midrule
-ARDUINO & 87 \\
-ALVIK & 44 \\
-PC & 42 \\
-BRAZO & 40 \\
-PC->ARDUINO & 25 \\
-PC->BRAZO & 12 \\
-CAMARA & 6 \\
-OPERADOR & 3 \\
-KPI & 2 \\
+ARDUINO & 796 \\
+ALVIK & 429 \\
+PC & 404 \\
+BRAZO & 330 \\
+PC->ARDUINO & 174 \\
+PC->BRAZO & 100 \\
+CAMARA & 54 \\
+OPERADOR & 27 \\
+KPI & 26 \\
+HMI & 2 \\
 \bottomrule\end{tabular}\end{table}

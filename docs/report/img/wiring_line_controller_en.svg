@@ -14,7 +14,7 @@
     <text x="1080" y="104" text-anchor="middle">FUNCTION</text>
   </g>
   <line x1="40" y1="114" x2="1160" y2="114" stroke="#ddd"/>
-  <text x="835" y="128" text-anchor="middle" font-size="11" fill="#d22">+5V EXTERNAL = same supply for servo and vacuum (IR sensors on the Arduino 5V)</text>
+  <text x="835" y="128" text-anchor="middle" font-size="11" fill="#d22">+4.8V EXTERNAL (4 x NiMH AA) = same supply for servo and vacuum (IR sensors on the Arduino 5V)</text>
 
   <!-- Arduino -->
   <rect x="50" y="125" width="230" height="680" rx="14" fill="#00878f"/>
@@ -63,7 +63,7 @@
     <line x1="720" y1="278" x2="780" y2="278" stroke="#d22" stroke-width="4"/>
     <text x="750" y="272" text-anchor="middle" font-size="11" fill="#d22" font-weight="700">red</text>
     <rect x="780" y="267" width="110" height="22" rx="4" fill="#fff" stroke="#d22" stroke-width="2.5"/>
-    <text x="835" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#d22">+5V EXTERNAL</text>
+    <text x="835" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#d22">+4.8V EXTERNAL</text>
     <line x1="720" y1="304" x2="780" y2="304" stroke="#8b4513" stroke-width="4"/>
     <text x="750" y="320" text-anchor="middle" font-size="11" fill="#8b4513" font-weight="700">brown</text>
     <rect x="780" y="293" width="110" height="22" rx="4" fill="#111"/>
@@ -173,8 +173,8 @@
     <rect x="470" y="700" width="250" height="80" rx="8" fill="#eef7ee" stroke="#2c7a2c" stroke-width="2" stroke-dasharray="6 4"/>
     <text x="595" y="725" text-anchor="middle" font-size="15" font-weight="700">Pump (D9)</text>
     <text x="595" y="765" text-anchor="middle" font-size="15" font-weight="700">Valve (D10)</text>
-    <text x="595" y="745" text-anchor="middle" font-size="12" fill="#555">existing power stage</text>
-    <text x="835" y="745" text-anchor="middle" font-size="12" fill="#d22" font-weight="700">+5V EXTERNAL</text>
+    <text x="595" y="745" text-anchor="middle" font-size="12" fill="#555">P30N06LE MOSFETs + 1N4001 diodes</text>
+    <text x="835" y="745" text-anchor="middle" font-size="12" fill="#d22" font-weight="700">+4.8V EXTERNAL</text>
     <text x="990" y="733" font-size="13" fill="#222">myCobot suction cup</text>
     <text x="990" y="750" font-size="13" fill="#222">p / r / o commands from the PC</text>
   </g>
@@ -183,8 +183,8 @@
   <rect x="40" y="822" width="1120" height="150" rx="10" fill="#fff8e1" stroke="#e0b000" stroke-width="2"/>
   <text x="60" y="848" font-size="15" font-weight="700" fill="#7a5a00">Notes</text>
   <g font-size="14" fill="#222">
-    <text x="60" y="872">1. All GNDs connected: Arduino, external supply, IR, servo, vacuum, LEDs and button. The external +5 V is NOT connected to the Arduino 5V pin.</text>
-    <text x="60" y="895">2. External 5 V supply, 2 A or more (servo + pump). The IR sensors use the Arduino 5V to avoid pump and servo noise.</text>
+    <text x="60" y="872">1. All GNDs connected: Arduino, external supply, IR, servo, vacuum, LEDs and button. The external +4.8 V is NOT connected to the Arduino 5V pin.</text>
+    <text x="60" y="895">2. External supply: 4 x 1.2 V NiMH AA cells = 4.8 V (servo + pump + valve). The IR sensors use the Arduino 5V to avoid pump and servo noise.</text>
     <text x="60" y="918">3. IR sensors and button need no external resistors: the Arduino uses INPUT_PULLUP (IR detects = LOW, pressed = LOW).</text>
     <text x="60" y="941">4. 4-pin button: pins are joined in pairs inside. Use two diagonal pins (orange): one to D2, the other to GND; the other two stay free.</text>
   </g>

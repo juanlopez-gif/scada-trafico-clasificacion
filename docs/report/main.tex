@@ -6,6 +6,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
 \usepackage{graphicx}
+\usepackage{subcaption}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{longtable}
@@ -44,8 +45,8 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 
 \title{\textbf{SCADA for an AGV traffic and part-sorting cell}\\[4pt]
-       \large Final Project \TBD{course code and name}}
-\author{\TBD{author name(s)}}
+       \large Final Project -- ISE 571: Industry 4.0 (Section 0001, Fall 2026)}
+\author{Juan L\'opez Oliv\'an}
 \date{November 2026}
 
 \begin{document}
@@ -192,9 +193,11 @@ Discussion of decisions and limitations & Sections~\ref{sec:decisions} and~\ref{
   \item \textbf{E18-D80NK infrared sensors.} Proximity sensors with an adjustable range (about 3 to 80\,cm) and an NPN
         output; one on each side of the gate.
   \item \textbf{SG90 micro servo.} Moves the gate barrier between 0° (closed) and 90° (open).
-  \item \textbf{USB camera.} Looks at the robot station (M4) and reads the color of the part.
-  \item \textbf{Vacuum pump and valve.} Create and release the vacuum of the suction cup; switched by the UNO R4 through a
-        power stage.
+  \item \textbf{USB camera (NexiGo HFR, 1080p, 60\,fps).} Looks at the robot station (M4) from a tripod and reads the color
+        of the part.
+  \item \textbf{Vacuum pump and valve (4.5\,V DC).} Create and release the vacuum of the suction cup. Each one is switched
+        by a P30N06LE logic-level MOSFET on the low side, with a 1\,k$\Omega$ gate resistor, a 10\,k$\Omega$ pull-down and a
+        1N4001 flyback diode. A pack of four 1.2\,V NiMH cells (4.8\,V) powers the pump, the valve and the servo.
 \end{itemize}
 
 \subsection{Structure of this report}
@@ -215,9 +218,19 @@ a crossing where it must wait for a gate, and the robot sorts the parts by color
 
 \begin{figure}[H]
   \centering
-  \imgplaceholder{Photo of the real testbed: track M1--M4, gate with IR sensors and traffic light, camera on tripod,
-  myCobot with blue and yellow bins, Alvik at M1.}
-  \caption{The testbed.}
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{testbed_overview.jpg}
+    \caption{Track from M1 (Alvik, front) to the robot station; gate, bins and camera tripod.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{testbed_gate_wiring.jpg}
+    \caption{Gate: servo barrier, two IR sensors, traffic light and button; UNO R4, MOSFET board and battery pack.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{testbed_camera_view.jpg}
+    \caption{Seen from the camera side: myCobot, yellow (green parts) and blue (red parts) bins.}
+  \end{subfigure}
+  \caption{The real testbed.}
   \label{fig:testbed}
 \end{figure}
 
@@ -316,25 +329,28 @@ Item & Qty & Description / use & Part number / source \\
 \endhead
 Arduino UNO R4 WiFi & 1 & Gate, traffic light, part button and vacuum controller (USB to PC) & ABX00087 \\
 Arduino Alvik & 1 & AGV (Nano ESP32 + motor/sensor board, line and color sensors, ToF, IMU, battery) & AKX00066 \\
-Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with Raspberry Pi 4 controller & \TBD{exact model / serial} \\
-Suction cup end effector & 1 & Vacuum gripper on the arm flange & \TBD{model} \\
-Vacuum pump & 1 & Creates the vacuum (pin D9 through the power stage) & \TBD{model, voltage, current} \\
-Solenoid valve & 1 & Breaks the vacuum to release the part (pin D10) & \TBD{model} \\
-Power stage for pump and valve & 1 & Switches the pump and valve from Arduino pins & \TBD{module (MOSFET / relay) model} \\
+Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with Raspberry Pi 4 controller & myCobot 280 Pi \\
+Suction cup end effector & 1 & Vacuum gripper on the arm flange & Supplied with the myCobot 280 Pi \\
+Vacuum pump & 1 & Creates the vacuum (pin D9 through the power stage) & Mini pump JQB2438274, 4.5\,V DC (TCS Electrical Motor Co.) \\
+Solenoid air valve & 1 & Breaks the vacuum to release the part (pin D10) & FA0520CD, 4.5\,V DC (\path{www.dgzqkj.cn}) \\
+N-channel MOSFET & 2 & Low-side switch of the pump and of the valve (logic level, fully on with 5\,V at the gate) & P30N06LE (60\,V, 30\,A) \\
+Flyback diode & 2 & Across the pump and across the valve, takes the inductive kick when the MOSFET turns off & 1N4001 \\
+Resistor 1\,k$\Omega$ & 2 & Gate series resistor (Arduino pin to MOSFET gate), limits the pin current & -- \\
+Resistor 10\,k$\Omega$ & 2 & Gate pull-down, keeps the MOSFET off while the Arduino resets & -- \\
 Micro servo SG90 & 1 & Gate barrier (pin D3) & SG90 \\
 IR proximity sensor E18-D80NK & 2 & IR-A (M2 side, pin D4) and IR-B (M3 side, pin D5), NPN output & E18-D80NK \\
 LED red / yellow / green & 3 & Traffic light (pins D6 / D7 / D8) & 5\,mm LEDs \\
 Resistor 220\,$\Omega$ & 3 & LED current limit & -- \\
 Push button (4 pins) & 1 & "Part loaded" button (pin D2, internal pull-up) & Tactile switch \\
-External 5\,V power supply & 1 & Servo and vacuum (common GND with the Arduino) & \TBD{model, rated current} \\
-USB camera & 1 & Color of the part at M4 (OpenCV index 1 on the PC) & \TBD{camera model} \\
-Camera tripod / stand & 1 & Holds the camera above the M4 station & \TBD{model} \\
-Breadboards and jumper wires & \TBD{qty} & Wiring of sensors, LEDs and button & -- \\
-Black tape & \TBD{m} & Track (road) on white paper & \TBD{width} \\
+External battery pack & 1 & 4 $\times$ 1.2\,V NiMH AA cells = 4.8\,V; servo, pump and valve (common GND with the Arduino) & 4-cell AA holder \\
+USB camera & 1 & Color of the part at M4 (OpenCV index 1 on the PC) & NexiGo HFR, 1080p, 60\,fps \\
+Camera tripod / stand & 1 & Holds the camera above the M4 station & -- \\
+Breadboards and jumper wires & -- & Wiring of sensors, LEDs and button & -- \\
+Black tape & -- & Track (road) on white paper & -- \\
 Blue marks (tape / stickers) & 4+ & Stop and pass marks M1--M4 & -- \\
-Blue bin and yellow bin & 2 & Red parts (blue bin) and green parts (yellow bin) & \TBD{source} \\
-Parts (red and green squares) & \TBD{qty} & Parts to sort & \TBD{material and size} \\
-PC (Windows 11) & 1 & Orchestrator, historian, KPI, HMI & Acer laptop \TBD{model} \\
+Blue bin and yellow bin & 2 & Red parts (blue bin) and green parts (yellow bin) & Lab material \\
+Parts (red and green squares) & 4 & Parts to sort (2 red, 2 green) & 3.8 $\times$ 3.8 $\times$ 1\,cm \\
+PC (Windows 11) & 1 & Orchestrator, historian, KPI, HMI & Acer Aspire A515-45 \\
 Wi-Fi network (2.4\,GHz) & 1 & Alvik to PC (network \texttt{ISECapstone}) & Lab router \\
 Ethernet cable & 1 & PC to myCobot Raspberry Pi (SSH) & -- \\
 USB cable for the UNO R4 & 1 & USB-C, shorter than 1\,m & -- \\
@@ -343,7 +359,7 @@ Other USB cables & 2 & Alvik (USB-C, charging and flashing), camera & -- \\
 \end{longtable}
 
 The wiring of the line Arduino is shown in Figure~\ref{fig:wiring}. The IR sensors take 5\,V from the Arduino; the servo and
-the vacuum take 5\,V from the external supply. When the IR sensors shared the external supply with the pump and the servo,
+the vacuum take 4.8\,V from the external battery pack (four NiMH cells). When the IR sensors shared the external supply with the pump and the servo,
 they produced thousands of false short pulses and once opened the gate alone, so they were moved to the Arduino 5\,V pin.
 
 \begin{figure}[H]
@@ -768,7 +784,7 @@ The HMI (Figure~\ref{fig:hmi}) has these areas:
 \section{Results}
 \label{sec:results}
 
-The system was built and tested step by step on the real testbed on 29 November 2026. Table~\ref{tab:campaign} summarizes
+The system was built and tested step by step on the real testbed on 29 and 30 November 2026. Table~\ref{tab:campaign} summarizes
 the tests done before the historian existed; their data come from the CSV logs. The tables after it are generated
 automatically from the historian with \texttt{python orquestador/results\_latex.py}, so running the system again and
 regenerating the file updates this section.
@@ -795,31 +811,61 @@ Full cycle with pick, colors fixed by software & 2/2 cycles, 58.2\,s mean cycle;
   \noindent\textit{Tables~\ref{tab:sessions} to~\ref{tab:volume} generated from \path{data/scada.db} on \resultsgenerated.}
 }{\TBD{run python orquestador/results\_latex.py to generate the result tables}}
 
+\subsection{Long session (session 5)}
+
+On 30 November 2026 the full system ran for 25 minutes without a restart (session 5): 24 cycles, started one by one from
+the HMI, with the camera, the pick and place, the gate and the historian active. Three of the cycles were deliberate tests
+of the error handling:
+
+\begin{itemize}
+  \item \textbf{Cycle 4: no part, color declared unknown.} The camera saw no part, the HMI showed the alarm, there was no
+        pick, the Alvik returned to M1 and the traffic light blinked until the next start. Grade \texttt{SIN}.
+  \item \textbf{Cycle 5: wrong declaration.} A green part was declared red on purpose. The camera read green and the arm
+        put the part in the yellow bin, which is the correct bin. The KPI module compared the camera with the declared
+        color, found the mismatch and graded the cycle \texttt{ERROR}.
+  \item \textbf{Cycle 6: no part, color declared red.} The operator said there was a part but the camera saw none: grade
+        \texttt{NO}, alarm, no pick, AGV back to M1.
+\end{itemize}
+
+The other 21 cycles carried a real part (12 red, 9 green) and all of them were graded \texttt{OK}. These three cycles
+explain the final KPIs of the session: quality 21/24 = 87.5\,\%, availability 88.5\,\% and OEE 77.5\,\%. The OEE starts at
+99.6\,\% after cycle 1, drops to 37.4\,\% after the three tests and climbs back to 77.5\,\% as good cycles accumulate
+(Table~\ref{tab:cycles}).
+
 \subsection{Discussion}
 
 \begin{itemize}
-  \item \textbf{Sorting.} Every cycle with a part sorted it into the right bin, and the camera agreed with the color declared
-        by the operator in all cycles (accuracy 100\,\%). The camera needed 0.35--0.41\,s to decide.
-  \item \textbf{Cycle time and OEE.} A full cycle takes about 55\,s. The OEE of the session was 90.2\,\%; all the loss came from
-        availability, which is the time the line waited at M1 while the operator loaded the next part. Performance and
-        quality were at 100\,\%.
-  \item \textbf{Where the time goes.} The two longest steps are the return leg M3 $\rightarrow$ M1 (about 12.9\,s) and the
-        outbound leg M2 $\rightarrow$ M4 (about 11.1\,s). The AGV waits about 11\,s at M4 for the arm; it leaves as soon as the
-        arm has lifted the part, which saves about 14\,s per cycle compared with waiting for the whole pick and place.
-  \item \textbf{Gate.} The gate timing is very regular: it opens in 1.17\,s, closes in 1.17\,s, and starts closing 1.03\,s
-        after the closing IR detects the AGV (target 1\,s). The order to move comes 3.04\,s after the IR detection
-        (target 3\,s).
-  \item \textbf{Repeatability of the AGV.} The Alvik confirms the marks at almost the same distance every time (M4 at
-        42.5 $\pm$ 0.1\,cm, M1 at 49.0 $\pm$ 0.1\,cm). The M2 stop varies more (27.3 $\pm$ 3.7\,cm) because it depends on where
-        the operator places the Alvik at M1.
-  \item \textbf{Sensor behavior.} The hue reported by the Alvik is often exactly 240° with very low brightness (V around
-        0.03--0.05), which suggests the color values are quantized when the light is weak. When the Alvik passes M3 on the way
-        out, its line sensors already read black (sum about 980) when the blue is confirmed: at that speed the color is
-        confirmed at the end of the mark.
-  \item \textbf{Data volume.} About 130 events per cycle and 80\,kB for the first sessions: one year of continuous operation
-        would stay in the order of hundreds of MB, well within SQLite limits.
-  \item \TBD{results of a longer session (5--10 cycles, at least one without a part) and the measured loop rates and
-        round-trip times, after running the system with the latest firmware}
+  \item \textbf{Sorting.} The arm put every part in the bin of its real color: 22 of 22 cycles with a part, including the
+        cycle with the wrong declaration. The camera decided in 0.40 $\pm$ 0.09\,s (range 0.32--0.67\,s). The two
+        quality losses without a part and the one with a wrong declaration were detected and recorded with their reason,
+        so the historian can tell a process problem from an operator mistake.
+  \item \textbf{Cycle time and OEE.} A cycle with a part takes 54.2 $\pm$ 0.3\,s (22 cycles, range 53.7--55.2\,s); a cycle
+        without a part is about 3.5\,s shorter (50.7\,s) because there is no pick. Performance stays at 100\,\% because
+        every cycle is at or below the 55\,s ideal cycle. The availability loss (11.5\,\%, 167\,s of 1461\,s) is the time
+        the line waited at M1 for the operator to load the next part and press start.
+  \item \textbf{Where the time goes.} The two longest steps are the return leg M3 $\rightarrow$ M1 (12.9\,s) and the
+        outbound leg M2 $\rightarrow$ M4 (11.1\,s). The AGV waits 11.0\,s at M4 for the arm; it leaves as soon as the arm
+        has lifted the part, which saves about 14\,s per cycle compared with waiting for the whole pick and place
+        (24.8\,s).
+  \item \textbf{Gate.} Over 55 openings the gate timing is very regular: it opens in 1.17\,s, closes in 1.17\,s and starts
+        closing 1.03\,s after the closing IR detects the AGV (target 1\,s). The order to move comes 3.03 $\pm$ 0.01\,s after
+        the IR detection (target 3\,s). In session 5 the gate opened exactly twice per cycle (48 openings in 24 cycles); the debounce filtered one single short glitch on IR-B in 25 minutes, and there were no false openings.
+  \item \textbf{Repeatability of the AGV.} The Alvik confirms most marks within $\pm$0.2\,cm of the same distance every
+        time (M4 at 42.5\,cm, M1 at 48.9\,cm). The M2 stop varies more (23.6 $\pm$ 2.1\,cm) because it depends on where the
+        operator places the Alvik at M1. The battery went from 95\,\% to 89\,\% in 25 minutes.
+  \item \textbf{Sensor behavior.} The hue reported by the Alvik is often exactly 240° with very low brightness, which
+        suggests the color values are quantized when the light is weak. When the Alvik passes M3 on the way out, its line
+        sensors already read black (sum about 990) when the blue is confirmed: at that speed the color is confirmed at the
+        end of the mark.
+  \item \textbf{Loop rates and communication.} The line Arduino runs its main loop at about 67\,kHz (slowest pass
+        23\,$\mu$s), so the IR sensors and the button are read far faster than they change. The Alvik control loop runs at
+        its fixed 50\,Hz (20\,ms period, slowest pass 23\,ms). The SSH round trip to the arm is stable (81\,ms mean, 78--88\,ms). The
+        USB serial and Wi-Fi round trips have a wide spread (0--256\,ms and 0--175\,ms): the PC stamps the reply when its
+        reader thread picks it up, so these values are limited by the polling of the reader, and the lowest values are
+        replies that were already waiting. They are upper bounds that are small compared with the second-scale steps of
+        the process. The camera delivers about 10.7 frames per second inside the orchestrator.
+  \item \textbf{Data volume.} Session 5 stored 2069 events, about 86 per cycle; the whole database is 412\,kB for 26
+        cycles. One year of continuous operation would stay in the order of hundreds of MB, well within SQLite limits.
 \end{itemize}
 
 % ==================================================================
@@ -873,17 +919,16 @@ python orquestador/recorrido.py --pick --camara
         UNO R4 already has Wi-Fi; moving it to Wi-Fi or MQTT would free the PC position.
   \item \textbf{HMI only on the PC.} Version 2: HMI on the network with login, a mobile view and a manager dashboard with
         trends; OPC UA or MQTT to connect to other plant systems.
-  \item \textbf{Power.} The servo and the pump share one 5\,V supply without capacitors. Noise on the IR sensors was solved by
+  \item \textbf{Power.} The servo, the pump and the valve share one 4.8\,V battery pack without capacitors. Noise on the IR sensors was solved by
         moving them to the Arduino 5\,V; a separate supply or capacitors would make it more robust.
   \item \textbf{Color sensor of the Alvik.} Hue values look quantized at low brightness, so blue detection uses wide
         thresholds.
-  \item \TBD{other points from the team}
 \end{itemize}
 
 % ==================================================================
 \section{Code}
 
-The code is in the repository \TBD{GitHub URL or attachment}. Main files:
+The code is in the repository \url{https://github.com/juanlopez-gif/scada-trafico-clasificacion}. Main files:
 
 \begin{table}[H]
 \centering
@@ -905,6 +950,12 @@ File & Content \\
 \end{table}
 
 \section*{Video}
-\TBD{link to the video of the running system}
+The video of the running system (4:27) is in \url{https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7}.
+It shows cycles 2 to 5 of session 5 with the phone camera on the left and the HMI screen capture on the right: a red part,
+a green part, a cycle without a part (alarm, blinking traffic light, AGV back to M1) and a green part declared red on purpose
+(classification error recorded, part still placed in the correct bin). The two recordings were synchronized with the
+historian: the gate movements seen in the phone video and the traffic light seen in the HMI capture were matched to the
+\texttt{BARRIER} and \texttt{LIGHT} events stored in \texttt{events} (26 transitions, residual $\pm$0.04\,s), and the
+subtitles are placed at the times of the real events.
 
 \end{document}

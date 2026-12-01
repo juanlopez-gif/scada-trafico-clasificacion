@@ -564,3 +564,45 @@
   posiciones recalculadas; las etiquetas Wi-Fi y SSH ya no se cruzan con otras líneas (comprobado a 220 dpi dentro del PDF).
   Tablas: cabecera tintada, filas alternas sombreadas (`xcolor[table]`, `\rowcolors`), sin huecos junto a las reglas y más
   altura de fila; en la tabla del esquema de la base de datos cada fila lleva el nombre de su tabla (en gris, el primero en negrita).
+
+## 2026-11-30 — Datos del informe aportados por el usuario
+
+- Portada: autor Juan López Oliván; curso ISE 571: Industry 4.0 (sección 0001, Fall 2026).
+- BOM: cámara NexiGo HFR 1080p 60 fps; válvula de aire FA0520CD, 4.5 V DC (se alimenta de los 5 V externos).
+- BOM con los datos del usuario: bomba mini pump JQB2438274 4.5 V DC (TCS Electrical Motor Co.); válvula FA0520CD 4.5 V
+  (www.dgzqkj.cn); etapa de potencia = 2 MOSFET P30N06LE (nivel lógico, conmutación por el lado bajo) con diodo 1N4001 en
+  antiparalelo, resistencia de puerta 1 kΩ y pull-down 10 kΩ (comprobado: con 5 V en la puerta el divisor deja ~4.5 V, de sobra
+  para el P30N06LE; el pull-down lo mantiene apagado durante el reset); alimentación externa = 4 pilas NiMH de 1.2 V = 4.8 V
+  (servo, bomba y válvula). Texto del informe y esquema en inglés (`make_wiring_en.py`) actualizados a 4.8 V.
+- Fotos reales del testbed (`img/testbed_overview.jpg`, `testbed_gate_wiring.jpg`, `testbed_camera_view.jpg`, reducidas a
+  1600 px) sustituyen el placeholder de la Figura 1 (tres subfiguras, paquete `subcaption`).
+- BOM cerrado con los datos del usuario: myCobot 280 Pi (ventosa incluida con el brazo), piezas 4 (2 rojas, 2 verdes) de
+  3.8 × 3.8 × 1 cm, portátil Acer Aspire A515-45; trípode, cables y cinta sin modelo (el usuario no lo considera relevante).
+  Enlace al repositorio en la sección de código; quitado el punto "other points from the team" (autor único); limitación de
+  alimentación actualizada a 4.8 V. Quedan TBD: resultados de la sesión larga y enlace al vídeo.
+
+## 2026-11-30 — Sesión larga (sesión 5), resultados en el informe, vídeo sincronizado y vista de la base de datos
+
+- **Sesión 5 (real):** 24 ciclos en 25 min, arrancados uno a uno desde la HMI, con cámara, pick, barrera e historian. Tres
+  ciclos fueron pruebas a propósito: 4 = sin pieza y color sin declarar (SIN), 5 = pieza verde declarada roja (ERROR: la
+  cámara leyó verde y el brazo la dejó en el contenedor amarillo, que es el correcto), 6 = sin pieza declarada roja (NO).
+  Los otros 21 ciclos (12 rojas, 9 verdes) OK. KPI finales: OEE 77.5 %, disponibilidad 88.5 %, rendimiento 100 %,
+  calidad 87.5 %. Ciclo con pieza 54.2 ± 0.3 s; sin pieza 50.7 s; cámara 0.40 ± 0.09 s; barrera 48 aperturas en 24 ciclos,
+  1 glitch filtrado en IR-B, ninguna apertura falsa. Medidas: bucle del Arduino ~67 kHz, Alvik 50 Hz, SSH al brazo 81 ms,
+  cámara 10.7 fps, batería 95 → 89 %.
+- **Informe:** `results_latex.py` regenerado con la base real; subsección nueva "Long session (session 5)" y discusión
+  reescrita con los números anteriores. Nota honesta: los RTT de USB serie y Wi-Fi (0–256 ms, 0–175 ms) están limitados
+  por el sondeo del hilo lector del PC; se presentan como cotas superiores. Queda solo el TBD del enlace al vídeo.
+- **Vídeo (`ISE 571/final_project/`):** se sincronizan la grabación del móvil y la de pantalla contra la base de datos:
+  en la pantalla se detecta la luz verde del semáforo de la HMI y en el móvil el brazo de la barrera, y se ajustan sus
+  flancos a los eventos `LIGHT G/Y` y `BARRIER OPENING/CLOSED` del historian (16 y 10 flancos, residuo ±0.04 s). Resultado:
+  pantalla = hora de la base − 0.79 s, móvil = hora − 1.84 s → la pantalla se recorta 1.05 s. Montaje 1920×1080: móvil
+  (HDR HLG convertido a SDR con tonemap) a la izquierda, HMI arriba a la derecha y panel de subtítulos abajo; los
+  subtítulos (inglés) salen de las horas reales de los eventos (ciclos 2–5: rojo OK, verde OK, sin pieza, declaración
+  errónea) y hay un reloj de la línea. ffmpeg de `imageio-ffmpeg` (pip). Scripts en `docs/video/` (signals → sync → captions → render.sh).
+- **`orquestador/db_view.py` (nuevo):** genera `data/scada_view.html` (ignorado por git) con las tablas, número de filas y
+  columnas, sesiones, ciclos y KPI de la sesión, marcas agrupadas, medidas y los eventos de un ciclo de ejemplo.
+- **Vídeo a Google Drive:** creada la carpeta "ISE 571 Final Project" en el Drive del usuario
+  (https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7). El conector solo sube archivos de hasta 10 MB y
+  el vídeo pesa 56 MB, así que el usuario lo arrastra a mano. El enlace de la carpeta va en la sección "Video" del informe,
+  con lo que muestra y cómo se sincronizó; el informe ya no tiene TBD reales.

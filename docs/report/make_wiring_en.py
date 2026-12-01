@@ -10,13 +10,13 @@ DST = os.path.join(HERE, 'img', 'wiring_line_controller_en.svg')
 T = {
     '(ángulo con servo.read())': '(angle from servo.read())',
     '+5V EXTERNA = la misma fuente para servo y vacío (los IR, al 5V del Arduino)':
-        '+5V EXTERNAL = same supply for servo and vacuum (IR sensors on the Arduino 5V)',
-    '+5V EXTERNA': '+5V EXTERNAL',
+        '+4.8V EXTERNAL (4 x NiMH AA) = same supply for servo and vacuum (IR sensors on the Arduino 5V)',
+    '+5V EXTERNA': '+4.8V EXTERNAL',
     '0° cerrada · 90° abierta': '0° closed · 90° open',
     '1. Todas las GND unidas: Arduino, fuente externa, IR, servo, vacío, LEDs y pulsador. El +5 V externo NO se une al pin 5V del Arduino.':
-        '1. All GNDs connected: Arduino, external supply, IR, servo, vacuum, LEDs and button. The external +5 V is NOT connected to the Arduino 5V pin.',
+        '1. All GNDs connected: Arduino, external supply, IR, servo, vacuum, LEDs and button. The external +4.8 V is NOT connected to the Arduino 5V pin.',
     '2. Fuente externa de 5 V, 2 A o más (servo + bomba). IR al 5V del Arduino: en la fuente externa recogían el ruido de bomba y servo. Condensador 470–1000 µF junto al servo.':
-        '2. External 5 V supply, 2 A or more (servo + pump). The IR sensors use the Arduino 5V to avoid pump and servo noise.',
+        '2. External supply: 4 x 1.2 V NiMH AA cells = 4.8 V (servo + pump + valve). The IR sensors use the Arduino 5V to avoid pump and servo noise.',
     '3. IR y pulsador sin resistencias externas: el Arduino usa INPUT_PULLUP (IR detecta = LOW, pulsado = LOW).':
         '3. IR sensors and button need no external resistors: the Arduino uses INPUT_PULLUP (IR detects = LOW, pressed = LOW).',
     '4 patas: usa 2 en DIAGONAL': '4 pins: use 2 DIAGONAL pins',
@@ -54,7 +54,7 @@ T = {
     'después de la barrera, lado M3': 'after the gate, M3 side',
     'igual que ahora': 'existing wiring',
     'marrón': 'brown',
-    'montaje actual, SIN CAMBIOS': 'existing power stage',
+    'montaje actual, SIN CAMBIOS': 'P30N06LE MOSFETs + 1N4001 diodes',
     'negro': 'black',
     'pata larga (+) hacia la resistencia · pata corta (−) a GND': 'long leg (+) to the resistor · short leg (−) to GND',
     'rojo': 'red',
