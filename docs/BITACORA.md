@@ -606,3 +606,7 @@
   (https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7). El conector solo sube archivos de hasta 10 MB y
   el vídeo pesa 56 MB, así que el usuario lo arrastra a mano. El enlace de la carpeta va en la sección "Video" del informe,
   con lo que muestra y cómo se sincronizó; el informe ya no tiene TBD reales.
+- **Vídeo de la base de datos:** `docs/video/dbvideo.py` recorre la vista `data/scada_view.html` (captura alta con Edge
+  headless, 1920 px de ancho) con subtítulos por tabla: tablas, sessions, cycles, kpi, marks, measurements y los eventos
+  del ciclo sin pieza (1:34). Comprimido a 6 MB para el conector de Drive (límite ~7 MB) y subido a la carpeta
+  "ISE 571 Final Project"; copia en `ISE 571/final_project/scada_database_tour.mp4`. Mencionado en la sección Video.
