@@ -634,3 +634,5 @@
 - **Marcas M1–M4 en las fotos (petición del usuario):** `docs/report/label_photos.py` etiqueta las marcas (y la barrera en
   la vista general) en las tres fotos del testbed → `img/testbed_*_labeled.jpg`; posiciones comprobadas a ojo sobre cada
   foto. La Figura 1 usa las fotos etiquetadas y su pie explica qué pasa en cada marca.
+- El usuario subió el vídeo principal a la carpeta de Drive (`scada_demo_synced_subtitled.mp4`, 56 MB, compartido por
+  enlace). El informe enlaza ahora cada vídeo directamente a su archivo.
