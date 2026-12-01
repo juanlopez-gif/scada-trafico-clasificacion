@@ -3,6 +3,9 @@
 Final project for **ISE 571: Industry 4.0** (Fall 2026) by Juan López Oliván. The full report is in
 [docs/report/main.pdf](docs/report/main.pdf).
 
+**Try the HMI in your browser (simulation, no hardware needed):**
+https://juanlopez-gif.github.io/scada-trafico-clasificacion/hmi/linea.html
+
 An Arduino Alvik AGV carries a red or green part along a taped track with four blue marks (M1 to M4). Between M2 and M3
 there is a gate with a servo barrier, two IR sensors and a traffic light, run by an Arduino UNO R4 WiFi. At M4 a USB
 camera reads the color of the part and a myCobot 280 Pi arm picks it with a suction cup and places it in the blue bin

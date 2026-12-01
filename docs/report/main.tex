@@ -1046,8 +1046,9 @@ python orquestador/recorrido.py --pick --camara
   \item \textbf{Reports:} \texttt{python orquestador/kpi\_report.py} shows the sessions and their OEE. Options:
         \texttt{-{}-sesion N} (one session), \texttt{-{}-marcas} (mark telemetry) and \texttt{-{}-exportar} (CSV files).
         The script \path{orquestador/results_latex.py} regenerates the result tables of this report.
-  \item \textbf{Without hardware:} open \path{hmi/linea.html} for the simulation, or run the test simulator in
-        \path{orquestador/sim/}.
+  \item \textbf{Without hardware:} open the
+        \href{https://juanlopez-gif.github.io/scada-trafico-clasificacion/hmi/linea.html}{\textbf{HMI simulation online}}
+        (or \path{hmi/linea.html} from the repository), or run the test simulator in \path{orquestador/sim/}.
 \end{enumerate}
 
 % ==================================================================
@@ -1108,6 +1109,9 @@ File & Content \\
 
 Two videos show the system running. Both are in the shared Google Drive folder
 \href{https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7}{\textbf{ISE 571 Final Project}}.
+The HMI can also be tried without hardware in a web browser:
+\href{https://juanlopez-gif.github.io/scada-trafico-clasificacion/hmi/linea.html}{\textbf{HMI simulation online}}.
+It replays the cycle with the times measured on the real line and calculates the same KPIs.
 
 \begin{table}[H]
 \centering
