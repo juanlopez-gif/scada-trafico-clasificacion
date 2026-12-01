@@ -20,7 +20,7 @@
 \usetikzlibrary{arrows.meta,positioning}
 \usepackage{url}
 \urlstyle{tt}
-\usepackage[hidelinks]{hyperref}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=teal!70!black]{hyperref}
 
 \graphicspath{{img/}{../img/}}
 \setlist{nosep, leftmargin=*}
@@ -38,6 +38,7 @@
   sensitive=false, morecomment=[l]{--}}
 
 % placeholder for information that is still missing (shown in red)
+\newcommand{\keyresult}[1]{\par\medskip\noindent\fcolorbox{teal!60}{teal!6}{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}\vspace{3pt}#1\vspace{3pt}\end{minipage}}\par\medskip}
 \newcommand{\TBD}[1]{\textcolor{red}{\textbf{[TBD: #1]}}}
 % placeholder for an image that still has to be added
 \newcommand{\imgplaceholder}[2][0.42\textheight]{%
@@ -219,18 +220,21 @@ a crossing where it must wait for a gate, and the robot sorts the parts by color
 \begin{figure}[H]
   \centering
   \begin{subfigure}[t]{0.32\linewidth}\centering
-    \includegraphics[width=\linewidth]{testbed_overview.jpg}
+    \includegraphics[width=\linewidth]{testbed_overview_labeled.jpg}
     \caption{Track from M1 (Alvik, front) to the robot station; gate, bins and camera tripod.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.32\linewidth}\centering
-    \includegraphics[width=\linewidth]{testbed_gate_wiring.jpg}
+    \includegraphics[width=\linewidth]{testbed_gate_wiring_labeled.jpg}
     \caption{Gate: servo barrier, two IR sensors, traffic light and button; UNO R4, MOSFET board and battery pack.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.32\linewidth}\centering
-    \includegraphics[width=\linewidth]{testbed_camera_view.jpg}
+    \includegraphics[width=\linewidth]{testbed_camera_view_labeled.jpg}
     \caption{Seen from the camera side: myCobot, yellow (green parts) and blue (red parts) bins.}
   \end{subfigure}
-  \caption{The real testbed.}
+  \caption{The real testbed with the four blue marks of the track. M1: loading point (the Alvik is waiting there in (a)).
+  M2: stop before the gate on the way out. M3: stop after the gate on the way back; on the way out the Alvik crosses it
+  without stopping. M4: robot station, where the camera reads the part and the arm picks it. The gate is between M2 and
+  M3.}
   \label{fig:testbed}
 \end{figure}
 
@@ -317,44 +321,56 @@ HMI & live events (Server-Sent Events) & \texttt{\{"cmd":"start","color":"red"\}
 \section{Hardware (BOM)}
 \label{sec:hw}
 
-\begin{longtable}{@{}L{4.2cm}cL{5.2cm}L{3.2cm}@{}}
-\caption{Bill of materials.}\\
+A bill of materials (BOM) lists every physical part needed to build the cell again: what it is, how many are needed,
+what it does in this system and which exact model was used. Table~\ref{tab:bom} groups the parts by their role in the cell:
+the controllers, the robot station, the gate, the power supply, the vision, the track and the IT equipment. All the parts
+are low-cost and easy to buy; the arm, the AGV and the camera are the expensive items. Generic items without a relevant
+model (wires, tape, tripod) are marked with a dash.
+
+\begin{longtable}{@{}L{4.2cm}cL{5.4cm}L{3.0cm}@{}}
+\caption{Bill of materials, grouped by role.}\label{tab:bom}\\
 \toprule
-Item & Qty & Description / use & Part number / source \\
+Item & Qty & Role in the cell & Model / part number \\
 \midrule
 \endfirsthead
 \toprule
-Item & Qty & Description / use & Part number / source \\
+Item & Qty & Role in the cell & Model / part number \\
 \midrule
 \endhead
-Arduino UNO R4 WiFi & 1 & Gate, traffic light, part button and vacuum controller (USB to PC) & ABX00087 \\
-Arduino Alvik & 1 & AGV (Nano ESP32 + motor/sensor board, line and color sensors, ToF, IMU, battery) & AKX00066 \\
-Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with Raspberry Pi 4 controller & myCobot 280 Pi \\
-Suction cup end effector & 1 & Vacuum gripper on the arm flange & Supplied with the myCobot 280 Pi \\
-Vacuum pump & 1 & Creates the vacuum (pin D9 through the power stage) & Mini pump JQB2438274, 4.5\,V DC (TCS Electrical Motor Co.) \\
-Solenoid air valve & 1 & Breaks the vacuum to release the part (pin D10) & FA0520CD, 4.5\,V DC (\path{www.dgzqkj.cn}) \\
+\multicolumn{4}{@{}l}{\textit{Controllers (ISA-95 level 1)}}\\
+Arduino UNO R4 WiFi & 1 & Line controller: gate, IR sensors, traffic light, part button and vacuum; USB to the PC & ABX00087 \\
+Arduino Alvik & 1 & AGV: Nano ESP32, motor/sensor board, line and color sensors, ToF, IMU, battery; Wi-Fi to the PC & AKX00066 \\
+Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with a Raspberry Pi 4 controller; Ethernet/SSH to the PC & myCobot 280 Pi \\
+\multicolumn{4}{@{}l}{\textit{Robot station (vacuum gripper)}}\\
+Suction cup end effector & 1 & Holds the part on the arm flange & Supplied with the arm \\
+Vacuum pump & 1 & Creates the vacuum (pin D9 through a MOSFET) & Mini pump JQB2438274, 4.5\,V DC (TCS Electrical Motor Co.) \\
+Solenoid air valve & 1 & Opens the line to air to release the part (pin D10) & FA0520CD, 4.5\,V DC (\path{www.dgzqkj.cn}) \\
 N-channel MOSFET & 2 & Low-side switch of the pump and of the valve (logic level, fully on with 5\,V at the gate) & P30N06LE (60\,V, 30\,A) \\
-Flyback diode & 2 & Across the pump and across the valve, takes the inductive kick when the MOSFET turns off & 1N4001 \\
-Resistor 1\,k$\Omega$ & 2 & Gate series resistor (Arduino pin to MOSFET gate), limits the pin current & -- \\
-Resistor 10\,k$\Omega$ & 2 & Gate pull-down, keeps the MOSFET off while the Arduino resets & -- \\
-Micro servo SG90 & 1 & Gate barrier (pin D3) & SG90 \\
-IR proximity sensor E18-D80NK & 2 & IR-A (M2 side, pin D4) and IR-B (M3 side, pin D5), NPN output & E18-D80NK \\
+Flyback diode & 2 & Across the pump and the valve; absorbs the voltage spike when the MOSFET turns off & 1N4001 \\
+Resistor 1\,k$\Omega$ & 2 & Gate series resistor; limits the current of the Arduino pin & -- \\
+Resistor 10\,k$\Omega$ & 2 & Gate pull-down; keeps the pump and valve off while the Arduino resets & -- \\
+\multicolumn{4}{@{}l}{\textit{Gate and traffic light}}\\
+Micro servo SG90 & 1 & Gate barrier, 0° closed / 90° open (pin D3) & SG90 \\
+IR proximity sensor & 2 & IR-A (M2 side, pin D4) and IR-B (M3 side, pin D5), NPN output & E18-D80NK \\
 LED red / yellow / green & 3 & Traffic light (pins D6 / D7 / D8) & 5\,mm LEDs \\
 Resistor 220\,$\Omega$ & 3 & LED current limit & -- \\
-Push button (4 pins) & 1 & "Part loaded" button (pin D2, internal pull-up) & Tactile switch \\
-External battery pack & 1 & 4 $\times$ 1.2\,V NiMH AA cells = 4.8\,V; servo, pump and valve (common GND with the Arduino) & 4-cell AA holder \\
-USB camera & 1 & Color of the part at M4 (OpenCV index 1 on the PC) & NexiGo HFR, 1080p, 60\,fps \\
-Camera tripod / stand & 1 & Holds the camera above the M4 station & -- \\
-Breadboards and jumper wires & -- & Wiring of sensors, LEDs and button & -- \\
-Black tape & -- & Track (road) on white paper & -- \\
-Blue marks (tape / stickers) & 4+ & Stop and pass marks M1--M4 & -- \\
-Blue bin and yellow bin & 2 & Red parts (blue bin) and green parts (yellow bin) & Lab material \\
-Parts (red and green squares) & 4 & Parts to sort (2 red, 2 green) & 3.8 $\times$ 3.8 $\times$ 1\,cm \\
+Push button (4 pins) & 1 & "Part loaded" button at M1 (pin D2, internal pull-up) & Tactile switch \\
+\multicolumn{4}{@{}l}{\textit{Power}}\\
+Battery pack & 1 & 4 $\times$ 1.2\,V NiMH AA = 4.8\,V for the servo, pump and valve (common GND with the Arduino) & 4-cell AA holder \\
+\multicolumn{4}{@{}l}{\textit{Vision}}\\
+USB camera & 1 & Reads the color of the part at M4 (OpenCV index 1) & NexiGo HFR, 1080p, 60\,fps \\
+Camera tripod & 1 & Holds the camera above the M4 station & -- \\
+\multicolumn{4}{@{}l}{\textit{Track and parts}}\\
+Black tape on white paper & -- & Track followed by the Alvik & -- \\
+Blue marks & 4+ & Stop and pass marks M1--M4 & -- \\
+Blue bin and yellow bin & 2 & Red parts go to the blue bin, green parts to the yellow bin & Lab material \\
+Parts & 4 & Red and green squares to sort (2 + 2) & 3.8 $\times$ 3.8 $\times$ 1\,cm \\
+\multicolumn{4}{@{}l}{\textit{IT equipment (ISA-95 level 2)}}\\
 PC (Windows 11) & 1 & Orchestrator, historian, KPI, HMI & Acer Aspire A515-45 \\
 Wi-Fi network (2.4\,GHz) & 1 & Alvik to PC (network \texttt{ISECapstone}) & Lab router \\
-Ethernet cable & 1 & PC to myCobot Raspberry Pi (SSH) & -- \\
-USB cable for the UNO R4 & 1 & USB-C, shorter than 1\,m & -- \\
-Other USB cables & 2 & Alvik (USB-C, charging and flashing), camera & -- \\
+Ethernet cable & 1 & PC to the arm's Raspberry Pi & -- \\
+USB cables & 3 & UNO R4 (USB-C, shorter than 1\,m), Alvik (charging and flashing), camera & -- \\
+Breadboards and jumper wires & -- & Wiring of sensors, LEDs, button and MOSFET stage & -- \\
 \bottomrule
 \end{longtable}
 
@@ -373,8 +389,16 @@ they produced thousands of false short pulses and once opened the gate alone, so
 \section{Software (SBOM)}
 \label{sec:sw}
 
+A software bill of materials (SBOM) is the list of every software component in the system with its exact version. It
+has two uses: anyone can rebuild the same system (a different library version can change the behavior), and when a
+security problem is published for a library, the SBOM shows at once whether the system is affected. Table~\ref{tab:sbom}
+lists the components by the device where they run. The versions were read from the real installation (Arduino CLI,
+\texttt{pip}, the Raspberry Pi), not from documentation. Components marked \emph{project} were written for this work and
+are in the repository. The PC side uses only Python, its standard library and OpenCV, and the HMI uses no external web
+libraries, so the list is short and every part can be updated on its own.
+
 \begin{longtable}{@{}L{4.6cm}L{2.6cm}L{7.4cm}@{}}
-\caption{Software bill of materials.}\\
+\caption{Software bill of materials, by device.}\label{tab:sbom}\\
 \toprule
 Component & Version & Use \\
 \midrule
@@ -550,6 +574,10 @@ kept for the life of the system (they are small and show long-term trends). The 
 \section{Historian (SQLite)}
 \label{sec:historian}
 
+The historian is the memory of the cell. Every message from every device, every cycle and every KPI value is stored with
+its time, so that any cycle can be replayed and checked later, the KPIs can be recalculated, and the results of this
+report come straight from the stored data.
+
 \subsection{Why SQLite}
 
 The historian is one SQLite file, \path{data/scada.db}. SQLite was chosen because:
@@ -702,26 +730,82 @@ SELECT session_id, cycle, declared_color, detected_color FROM cycles WHERE grade
 \section{KPIs}
 \label{sec:kpi}
 
-The KPIs are calculated on the PC, in \path{orquestador/kpi.py}, after every cycle, and stored in the \texttt{kpi} table.
-The PC is the right place because the KPIs need data from several devices (Arduino, Alvik, camera, arm and operator), need
-the history of the session, and are easy to change and recalculate there. The Arduino only sees the gate and the vacuum and
-has little memory.
+The KPIs answer three questions: is the cell running when it should (availability), is it running at the right speed
+(performance), and are the parts sorted correctly (quality). They are calculated on the PC in \path{orquestador/kpi.py}
+after every cycle and stored as one new row of the \texttt{kpi} table, so the history of every KPI is kept. The PC is the
+right place because the KPIs need data from several devices (Arduino, Alvik, camera, arm and operator) and the history of
+the session; the Arduino only sees the gate and the vacuum.
 
-\textbf{OEE = Availability $\times$ Performance $\times$ Quality}, defined for this cell as:
-\begin{itemize}
-  \item \textbf{Planned time:} from the start of the first cycle to the end of the last one (includes loading time at M1 and
-        aborted cycles).
-  \item \textbf{Run time:} sum of the durations of the completed cycles.
-  \item \textbf{Availability} = run time / planned time.
-  \item \textbf{Performance} = (ideal cycle time $\times$ completed cycles) / run time, at most 1. Ideal cycle time = 55\,s
-        (best real cycles: 54--56\,s with a 3\,s gate wait).
-  \item \textbf{Quality} = good cycles / completed cycles. Good: the camera color matches the color declared by the operator,
-        or, without a declared color, the part was picked. Bad: wrong color, part not detected, or empty cycle.
-\end{itemize}
-Other KPIs: sorting accuracy (only cycles with a declared color), good parts per hour, mean cycle time, mean waiting time at
-the gate and mean AGV time at M4. Example: in session 2 the two cycles took 55.7 and 54.2\,s, with 11.9\,s of loading
-between them, so availability = 109.8 / 121.7 = 90.2\,\%, performance = 55 $\times$ 2 / 109.8 = 100\,\% (capped) and
-quality = 2/2 = 100\,\%: OEE = 90.2\,\%.
+\subsection{Definitions}
+
+\begin{table}[H]
+\centering
+\caption{KPIs of the cell. OEE = Availability $\times$ Performance $\times$ Quality.}
+\label{tab:kpidef}
+\begin{tabularx}{\linewidth}{@{}L{2.6cm}L{5.4cm}X@{}}
+\toprule
+KPI & Formula & What it means here \\
+\midrule
+Availability & run time / planned time & Planned time: from the start of the first cycle to the end of the last one. Run time:
+sum of the completed cycles. The difference is the time the line waits at M1 for the operator. \\
+Performance & (ideal cycle $\times$ completed cycles) / run time, at most 100\,\% & Ideal cycle = 55\,s (the best real cycles,
+with the 3\,s gate wait). Slower cycles lower it. \\
+Quality & good cycles / completed cycles & Good: the camera color matches the color declared by the operator (ground
+truth), or the part was picked when no color was declared. Bad: wrong color, part missing, empty cycle. \\
+OEE & A $\times$ P $\times$ Q & One number for the whole cell. \\
+Sorting accuracy & correct classifications / cycles with a declared color & How often the camera agrees with the
+operator. \\
+Good parts per hour & good cycles / planned time & Real output of the cell. \\
+Mean times & mean of the cycle, gate wait and AGV time at M4 & Where the cycle time goes (Section~\ref{sec:results}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{KPIs of the long session}
+
+Session 5 ran 24 cycles in 24.3 minutes of planned time. Three of the cycles were planned tests of the error handling
+(Section~\ref{sec:results}). Table~\ref{tab:kpifinal} shows the final values and where each loss comes from, and
+Figure~\ref{fig:oee} shows how the KPIs changed after every cycle.
+
+\begin{table}[H]
+\centering
+\caption{Final KPIs of session 5 (24 cycles) and the cause of each loss.}
+\label{tab:kpifinal}
+\begin{tabularx}{\linewidth}{@{}L{3.4cm}L{2.4cm}X@{}}
+\toprule
+KPI & Value & Cause of the loss \\
+\midrule
+Availability & 88.5\,\% & 167\,s of 1461\,s: the AGV waits at M1 while the operator loads the next part and presses start. \\
+Performance & 100.0\,\% & No loss: every cycle took 50.6--55.2\,s, at or below the ideal 55\,s. \\
+Quality & 87.5\,\% & 21 good of 24: the 3 planned test cycles (two without a part, one with a wrong declaration). \\
+\textbf{OEE} & \textbf{77.5\,\%} & $0.885 \times 1.000 \times 0.875$. \\
+Sorting accuracy & 91.3\,\% & 21 of 23 cycles with a declared color; the 2 misses are the tests where the declaration was
+wrong. \\
+Good parts per hour & 52 & 21 good parts in 24.3 minutes. \\
+Mean times & 53.9\,s cycle, 3.03\,s gate wait, 11.0\,s AGV at M4 & Details in Section~\ref{sec:results}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_oee.pdf}
+  \caption{OEE and its three factors after every cycle of session 5 (values from the \texttt{kpi} table). The OEE starts
+  at 99.6\,\% and falls to 37.4\,\% during the three test cycles (shaded); after that every cycle is good and the OEE
+  climbs back to 77.5\,\%.}
+  \label{fig:oee}
+\end{figure}
+
+\textbf{How to read the figure.} Performance stays at 100\,\% for the whole session, so the cell is never slower than its
+ideal cycle. Availability falls after cycle 1 because the planned time starts to include the loading time at M1, and then
+rises slowly as the operator becomes faster. Quality explains the big drop: each test cycle counts as a bad cycle, and
+because the KPIs are cumulative, the effect of three bad cycles out of six is large at the start and becomes smaller as
+good cycles accumulate. Without the planned tests, quality would be 100\,\% (21 of 21 real parts sorted correctly) and the
+OEE would be limited only by the loading time at M1.
+
+\textbf{Worked example (session 2).} The two cycles took 55.7 and 54.2\,s with 11.9\,s of loading between them:
+availability = 109.8 / 121.7 = 90.2\,\%, performance = 55 $\times$ 2 / 109.8 = 100\,\% (capped), quality = 2/2 = 100\,\%,
+so OEE = 90.2\,\%.
 
 % ==================================================================
 \section{Visualization}
@@ -736,22 +820,38 @@ quality = 2/2 = 100\,\%: OEE = 90.2\,\%.
 
 \begin{figure}[H]
   \centering
-  \imgplaceholder[0.32\textheight]{Screenshot of the HMI in LIVE mode during a real cycle, with the Operator panel and the
-  live camera image.}
-  \caption{HMI in live mode.}
+  \begin{subfigure}[t]{\linewidth}\centering
+    \includegraphics[width=\linewidth]{hmi_live_cycle.jpg}
+    \caption{Cycle running: the Alvik is stopped at M4 with a red part, the gate is closed (red light), the camera has
+    read "red" inside the ROI and the arm is moving to the pick pose.}
+  \end{subfigure}\\[6pt]
+  \begin{subfigure}[t]{\linewidth}\centering
+    \includegraphics[width=\linewidth]{hmi_live_nopart.jpg}
+    \caption{No part: the camera found no red or green part in 8\,s. The HMI shows the alarm, the three traffic-light LEDs
+    blink together and the Alvik returns to M1 without a pick.}
+  \end{subfigure}
+  \caption{HMI in live mode during session 5 (frames of the screen recording).}
+  \label{fig:hmilive}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.8\linewidth]{camera_roi.jpg}
-  \caption{Camera view of the M4 station with the 4-point ROI (here without the Alvik, so the color is "none").}
-  \label{fig:camera}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \imgplaceholder[0.3\textheight]{Camera image with the Alvik and a part at M4 and the detected color.}
-  \caption{Camera detection with a part.}
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{camera_red.jpg}
+    \caption{Red part: 33\,\% of the ROI is red, 0\,\% green.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{camera_green.jpg}
+    \caption{Green part: 81\,\% of the ROI is green, 0\,\% red.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{camera_nopart.jpg}
+    \caption{No part: 0\,\% red and 0\,\% green.}
+  \end{subfigure}
+  \caption{Images saved by the camera at the moment of the decision (session 5, cycles 23, 22 and 4). The four yellow
+  points are the ROI drawn by hand on top of the Alvik; the text at the top left is the decision and the color fractions.
+  An image is saved for every decision, so every classification can be checked later.}
+  \label{fig:camcaps}
 \end{figure}
 
 The HMI (Figure~\ref{fig:hmi}) has these areas:
@@ -784,10 +884,11 @@ The HMI (Figure~\ref{fig:hmi}) has these areas:
 \section{Results}
 \label{sec:results}
 
-The system was built and tested step by step on the real testbed on 29 and 30 November 2026. Table~\ref{tab:campaign} summarizes
-the tests done before the historian existed; their data come from the CSV logs. The tables after it are generated
-automatically from the historian with \texttt{python orquestador/results\_latex.py}, so running the system again and
-regenerating the file updates this section.
+The system was built and tested step by step on the real testbed on 29 and 30 November 2026. Table~\ref{tab:campaign}
+summarizes the tests done before the historian existed. The rest of this section uses the data stored in the historian:
+session 2 (two cycles) and session 5, the long run of 24 cycles in 25 minutes with the camera, the pick and place, the
+gate, the HMI and the historian all active. Every figure is generated from \path{data/scada.db} by
+\path{docs/report/make_figures.py}, and the full tables are in Appendix~\ref{app:tables}.
 
 \begin{table}[H]
 \centering
@@ -806,64 +907,114 @@ Full cycle with pick, colors fixed by software & 2/2 cycles, 58.2\,s mean cycle;
 \end{tabularx}
 \end{table}
 
-\IfFileExists{results_auto.tex}{%
-  \input{results_auto.tex}
-  \noindent\textit{Tables~\ref{tab:sessions} to~\ref{tab:volume} generated from \path{data/scada.db} on \resultsgenerated.}
-}{\TBD{run python orquestador/results\_latex.py to generate the result tables}}
+\keyresult{\textbf{Main result.} The camera classified every part correctly: \textbf{24 of 24 parts} (13 red, 11 green) were
+read with their real color and placed in the right bin, and the \textbf{2 cycles without a part} were detected as empty.
+Whenever the operator declared the color correctly, the camera agreed with the declaration in \textbf{23 of 23 cycles}.
+The only disagreements are the two planned tests in which the operator declared a wrong color on purpose, and the system
+recorded both of them as errors. Over the 24 cycles of the long session the cell never stopped, the gate never opened
+by itself, and every timed step repeated within a few hundredths of a second.}
 
-\subsection{Long session (session 5)}
+\subsection{Classification}
 
-On 30 November 2026 the full system ran for 25 minutes without a restart (session 5): 24 cycles, started one by one from
-the HMI, with the camera, the pick and place, the gate and the historian active. Three of the cycles were deliberate tests
-of the error handling:
-
+The planned tests in session 5 were:
 \begin{itemize}
-  \item \textbf{Cycle 4: no part, color declared unknown.} The camera saw no part, the HMI showed the alarm, there was no
-        pick, the Alvik returned to M1 and the traffic light blinked until the next start. Grade \texttt{SIN}.
-  \item \textbf{Cycle 5: wrong declaration.} A green part was declared red on purpose. The camera read green and the arm
-        put the part in the yellow bin, which is the correct bin. The KPI module compared the camera with the declared
-        color, found the mismatch and graded the cycle \texttt{ERROR}.
-  \item \textbf{Cycle 6: no part, color declared red.} The operator said there was a part but the camera saw none: grade
-        \texttt{NO}, alarm, no pick, AGV back to M1.
+  \item \textbf{Cycle 4: no part, no color declared.} The camera saw no part, the HMI showed the alarm, there was no pick,
+        the Alvik returned to M1 and the three LEDs blinked until the next start.
+  \item \textbf{Cycle 5: a green part declared red.} The camera read green and the arm placed the part in the yellow bin,
+        the correct bin for its real color. The KPI module compared the camera with the declaration and recorded the
+        cycle as \texttt{ERROR}: the system detects that the declaration and the part do not match.
+  \item \textbf{Cycle 6: no part, declared red.} The camera saw no part: alarm, no pick, AGV back to M1, cycle recorded as
+        \texttt{NO} (declared part missing).
 \end{itemize}
 
-The other 21 cycles carried a real part (12 red, 9 green) and all of them were graded \texttt{OK}. These three cycles
-explain the final KPIs of the session: quality 21/24 = 87.5\,\%, availability 88.5\,\% and OEE 77.5\,\%. The OEE starts at
-99.6\,\% after cycle 1, drops to 37.4\,\% after the three tests and climbs back to 77.5\,\% as good cycles accumulate
-(Table~\ref{tab:cycles}).
+Figure~\ref{fig:classif} compares the camera with the real part (left) and with the operator's declaration (right) for all
+26 cycles in the historian. All the counts on the left are on the diagonal: the camera never confused red, green and
+empty. On the right, the only two counts off the diagonal are the tests where the declaration was wrong on purpose.
 
-\subsection{Discussion}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_classification.pdf}
+  \caption{Classification of all 26 cycles in the historian (sessions 2 and 5). Green = correct, red = mismatch.
+  Left: real part on the AGV vs camera reading. Right: color declared by the operator vs camera reading.}
+  \label{fig:classif}
+\end{figure}
+
+Figure~\ref{fig:roi} shows how clear each decision was. The camera decides when at least 6\,\% of the ROI has the color
+and the other color is less than half of it. In every cycle the other color was 0\,\%, so the two colors were never
+confused. Green parts filled 30--84\,\% of the ROI and red parts 6--33\,\%. The red values are lower for two reasons
+that can be seen in the saved images. First, under the lab light the camera sees the red parts as orange-red, and only
+part of their pixels fall inside the red band (hue 0--9° or 165--180°, saturation $\geq$ 130). Second, the reading depends
+on where the operator puts the part on the Alvik: in the first red cycles of session 5 the part lay partly outside the
+ROI and the reading was 6--8\,\%, just at the threshold, while with the part in the center it was 17--33\,\%. Both were
+still classified correctly, but the margin was small. Marking the loading position on the Alvik, a larger ROI or a wider
+red band would give more margin.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_roi_fraction.pdf}
+  \caption{Fraction of the ROI with the color of the part at the moment of each decision (camera events in the
+  \texttt{events} table).}
+  \label{fig:roi}
+\end{figure}
+
+\subsection{Cycle time}
+
+A cycle with a part takes \textbf{54.2 $\pm$ 0.3\,s} (22 cycles, 53.7--55.2\,s); a cycle without a part is about 3.5\,s
+shorter (50.7\,s) because there is no pick (Figure~\ref{fig:cycles}). The cycle time does not drift during the 25
+minutes, and the battery of the Alvik only went from 95\,\% to 89\,\%.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_cycle_times.pdf}
+  \caption{Cycle time of the 24 cycles of session 5, colored by the result of each cycle.}
+  \label{fig:cycles}
+\end{figure}
+
+Figure~\ref{fig:steps} splits every cycle into its steps using the timestamps of the Alvik events. On average a cycle with
+a part spends 34.6\,s (64\,\%) driving, 13.7\,s (25\,\%) at M4 for the camera, the pick and the 180° turn, 3.8\,s (7\,\%)
+waiting at the gate and 2.2\,s turning at M1. The long legs are M3 $\rightarrow$ M1 (12.9\,s) and M2 $\rightarrow$ M4
+(11.1\,s). The AGV leaves M4 as soon as the arm has lifted the part and the arm places the part while the AGV drives back;
+waiting for the full pick and place (24.8\,s) would add about 11\,s to every cycle. The stop at M2 lasts only 2.1\,s
+although the order to move comes 3\,s after the IR detection, because IR-A sees the AGV about 0.9\,s before it reaches the
+mark.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_cycle_steps.pdf}
+  \caption{Steps of every cycle of session 5. Cycles 4 and 6 (no part) have no pick: the AGV waits 8\,s for the camera and
+  returns.}
+  \label{fig:steps}
+\end{figure}
+
+\subsection{Repeatability of the gate and the camera}
+
+Figure~\ref{fig:timing} shows every timed step of session 5. The gate opens in \textbf{1.17\,s} and closes in
+\textbf{1.17\,s} with a spread of less than 0.01\,s; it starts closing \textbf{1.03\,s} after the closing IR detects the
+AGV (target 1\,s), and the order to move comes \textbf{3.03\,s} after the IR detection (target 3\,s). The camera decides in
+\textbf{0.40 $\pm$ 0.09\,s}: 19 of the 22 decisions took 0.32--0.41\,s and three took 0.57--0.67\,s (cycles 1, 3 and 7),
+far below the 8\,s timeout. The gate opened exactly twice per cycle (48 times in 24
+cycles, plus one maintenance test); the debounce filtered one single short glitch on IR-B in 25 minutes and there was no
+false opening.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_timing.pdf}
+  \caption{Every measured value of the timed steps of session 5 (points), with box plots (median and quartiles).}
+  \label{fig:timing}
+\end{figure}
+
+\subsection{AGV, communication and data}
 
 \begin{itemize}
-  \item \textbf{Sorting.} The arm put every part in the bin of its real color: 22 of 22 cycles with a part, including the
-        cycle with the wrong declaration. The camera decided in 0.40 $\pm$ 0.09\,s (range 0.32--0.67\,s). The two
-        quality losses without a part and the one with a wrong declaration were detected and recorded with their reason,
-        so the historian can tell a process problem from an operator mistake.
-  \item \textbf{Cycle time and OEE.} A cycle with a part takes 54.2 $\pm$ 0.3\,s (22 cycles, range 53.7--55.2\,s); a cycle
-        without a part is about 3.5\,s shorter (50.7\,s) because there is no pick. Performance stays at 100\,\% because
-        every cycle is at or below the 55\,s ideal cycle. The availability loss (11.5\,\%, 167\,s of 1461\,s) is the time
-        the line waited at M1 for the operator to load the next part and press start.
-  \item \textbf{Where the time goes.} The two longest steps are the return leg M3 $\rightarrow$ M1 (12.9\,s) and the
-        outbound leg M2 $\rightarrow$ M4 (11.1\,s). The AGV waits 11.0\,s at M4 for the arm; it leaves as soon as the arm
-        has lifted the part, which saves about 14\,s per cycle compared with waiting for the whole pick and place
-        (24.8\,s).
-  \item \textbf{Gate.} Over 55 openings the gate timing is very regular: it opens in 1.17\,s, closes in 1.17\,s and starts
-        closing 1.03\,s after the closing IR detects the AGV (target 1\,s). The order to move comes 3.03 $\pm$ 0.01\,s after
-        the IR detection (target 3\,s). In session 5 the gate opened exactly twice per cycle (48 openings in 24 cycles); the debounce filtered one single short glitch on IR-B in 25 minutes, and there were no false openings.
-  \item \textbf{Repeatability of the AGV.} The Alvik confirms most marks within $\pm$0.2\,cm of the same distance every
-        time (M4 at 42.5\,cm, M1 at 48.9\,cm). The M2 stop varies more (23.6 $\pm$ 2.1\,cm) because it depends on where the
-        operator places the Alvik at M1. The battery went from 95\,\% to 89\,\% in 25 minutes.
-  \item \textbf{Sensor behavior.} The hue reported by the Alvik is often exactly 240° with very low brightness, which
-        suggests the color values are quantized when the light is weak. When the Alvik passes M3 on the way out, its line
-        sensors already read black (sum about 990) when the blue is confirmed: at that speed the color is confirmed at the
-        end of the mark.
-  \item \textbf{Loop rates and communication.} The line Arduino runs its main loop at about 67\,kHz (slowest pass
-        23\,$\mu$s), so the IR sensors and the button are read far faster than they change. The Alvik control loop runs at
-        its fixed 50\,Hz (20\,ms period, slowest pass 23\,ms). The SSH round trip to the arm is stable (81\,ms mean, 78--88\,ms). The
-        USB serial and Wi-Fi round trips have a wide spread (0--256\,ms and 0--175\,ms): the PC stamps the reply when its
-        reader thread picks it up, so these values are limited by the polling of the reader, and the lowest values are
-        replies that were already waiting. They are upper bounds that are small compared with the second-scale steps of
-        the process. The camera delivers about 10.7 frames per second inside the orchestrator.
+  \item \textbf{AGV repeatability.} The Alvik confirms most marks within $\pm$0.2\,cm of the same distance every time
+        (M4 at 42.5\,cm, M1 at 48.9\,cm, Table~\ref{tab:marks}). The M2 stop varies more (23.6 $\pm$ 2.1\,cm) because it
+        depends on where the operator places the Alvik at M1. The hue of the blue marks is often exactly 240° with very
+        low brightness, which suggests the color values are quantized when the light is weak.
+  \item \textbf{Loop rates.} The line Arduino runs its main loop at about 67\,kHz (slowest pass 23\,$\mu$s), so the IR
+        sensors and the button are read far faster than they change. The Alvik control loop runs at its fixed 50\,Hz.
+  \item \textbf{Round trips.} The SSH round trip to the arm is stable (81\,ms, 78--88\,ms). The USB serial and Wi-Fi round
+        trips spread from 0 to 256\,ms and 0 to 175\,ms because the PC stamps a reply when its reader thread picks it
+        up; they are upper bounds, small compared with the steps of the process, which last seconds.
   \item \textbf{Data volume.} Session 5 stored 2069 events, about 86 per cycle; the whole database is 412\,kB for 26
         cycles. One year of continuous operation would stay in the order of hundreds of MB, well within SQLite limits.
 \end{itemize}
@@ -928,7 +1079,9 @@ python orquestador/recorrido.py --pick --camara
 % ==================================================================
 \section{Code}
 
-The code is in the repository \url{https://github.com/juanlopez-gif/scada-trafico-clasificacion}. Main files:
+All the code is in the GitHub repository
+\href{https://github.com/juanlopez-gif/scada-trafico-clasificacion}{\textbf{juanlopez-gif/scada-trafico-clasificacion}}.
+The main files are:
 
 \begin{table}[H]
 \centering
@@ -949,16 +1102,45 @@ File & Content \\
 \end{tabularx}
 \end{table}
 
-\section*{Video}
-The video of the running system (4:27) is in \url{https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7}.
-It shows cycles 2 to 5 of session 5 with the phone camera on the left and the HMI screen capture on the right: a red part,
-a green part, a cycle without a part (alarm, blinking traffic light, AGV back to M1) and a green part declared red on purpose
-(classification error recorded, part still placed in the correct bin). The two recordings were synchronized with the
-historian: the gate movements seen in the phone video and the traffic light seen in the HMI capture were matched to the
-\texttt{BARRIER} and \texttt{LIGHT} events stored in \texttt{events} (26 transitions, residual $\pm$0.04\,s), and the
-subtitles are placed at the times of the real events.
-A second video in the same folder (1:34) scrolls through the SQLite historian after session 5: the six tables, the
-	exttt{cycles} and 	exttt{kpi} rows of the session, the mark telemetry, the measurements and every event of the cycle
-without a part, with a short explanation of each table.
+\section{Videos}
+\label{sec:video}
+
+Two videos show the system running. Both are in the shared Google Drive folder
+\href{https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7}{\textbf{ISE 571 Final Project}}.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}L{3.4cm}cX@{}}
+\toprule
+Video & Length & Content \\
+\midrule
+\href{https://drive.google.com/drive/folders/11u-9mKWvySNXPYAnPRlM_yjOvmfz4Mr7}{\textbf{1. The cell running}} & 4:27 &
+Cycles 2 to 5 of session 5: a red part, a green part, a cycle without a part (alarm, blinking traffic light, AGV back to
+M1) and a green part declared red on purpose (error recorded, part still placed in the correct bin). The phone camera is
+on the left, the HMI on the right and subtitles explain each step. \\
+\href{https://drive.google.com/file/d/1BzpWPqBiSf6EhrJqbR7AHrGANUSwp9N5/view}{\textbf{2. Tour of the historian}} & 1:34 &
+A walk through the SQLite database after session 5: the six tables, the cycles and KPIs of the session, the mark
+telemetry, the measurements and every event of the cycle without a part. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The two recordings of video 1 were synchronized with the historian. In the phone video the gate barrier was tracked frame
+by frame, and in the screen recording the green light of the HMI traffic light; their changes were matched to the
+\texttt{BARRIER} and \texttt{LIGHT} events stored in the \texttt{events} table (26 transitions, residual $\pm$0.04\,s).
+The subtitles are placed at the times of the real events, and the clock at the bottom right is the time of the line.
+
+\appendix
+\section{Result tables from the historian}
+\label{app:tables}
+
+These tables are generated automatically from \path{data/scada.db} by \path{orquestador/results_latex.py}. They contain
+every session and cycle stored in the historian, the duration of each step, the Alvik telemetry at each mark and the
+system measurements.
+
+\IfFileExists{results_auto.tex}{%
+  \input{results_auto.tex}
+  \noindent\textit{Tables~\ref{tab:sessions} to~\ref{tab:volume} generated from \path{data/scada.db} on \resultsgenerated.}
+}{\TBD{run python orquestador/results\_latex.py to generate the result tables}}
 
 \end{document}

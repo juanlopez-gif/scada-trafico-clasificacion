@@ -610,3 +610,27 @@
   headless, 1920 px de ancho) con subtítulos por tabla: tablas, sessions, cycles, kpi, marks, measurements y los eventos
   del ciclo sin pieza (1:34). Comprimido a 6 MB para el conector de Drive (límite ~7 MB) y subido a la carpeta
   "ISE 571 Final Project"; copia en `ISE 571/final_project/scada_database_tour.mp4`. Mencionado en la sección Video.
+
+## 2026-11-30 — Informe: gráficas, KPI, resultados y capturas reales (comentario del usuario: KPI, BOM/SBOM, historian y resultados flojos)
+
+- **`docs/report/make_figures.py` (nuevo):** genera desde `data/scada.db` seis gráficas vectoriales: matriz de clasificación
+  (pieza real vs cámara y declaración vs cámara, 26 ciclos), fracción de la ROI por ciclo con el umbral del 6 %, tiempo de
+  cada ciclo de la sesión 5 coloreado por resultado, evolución del OEE y sus tres factores ciclo a ciclo, cronograma de
+  los pasos de cada ciclo (a partir de los eventos del Alvik) y repetibilidad de cámara y barrera (puntos + cajas).
+- **KPIs:** introducción (las tres preguntas), tabla de definiciones (fórmula y qué significa aquí), tabla de valores
+  finales de la sesión 5 con la causa de cada pérdida, gráfica del OEE y explicación de cómo leerla; ejemplo de la sesión 2.
+- **Resultados:** reescritos en torno a las gráficas, con un recuadro de resultado principal: 24/24 piezas leídas con su
+  color real y en su contenedor, 2/2 ciclos vacíos detectados, 23/23 coincidencias cuando la declaración era correcta; los
+  únicos desacuerdos son las dos pruebas con declaración errónea a propósito. Revisadas las imágenes guardadas: los rojos
+  dan fracciones menores porque la cámara los ve rojo-anaranjados y, en los primeros ciclos rojos, la pieza estaba en parte
+  fuera de la ROI (6–8 %, justo en el umbral); se dice tal cual y se proponen mejoras. Las tablas automáticas pasan al
+  Apéndice A.
+- **BOM y SBOM:** introducción que explica qué es cada uno y para qué sirve; BOM agrupado por función (controladores,
+  estación del robot, barrera, alimentación, visión, pista y piezas, equipos IT). **Historian:** frase de introducción.
+- **Visualización:** capturas reales de la HMI sacadas del vídeo de pantalla (ciclo en marcha y alarma sin pieza) e
+  imágenes guardadas por la cámara (roja 33 %, verde 81 %, sin pieza); fuera los placeholders y la figura de la ROI vacía.
+- **Vídeos y enlaces:** sección "Videos" con tabla (vídeo, duración, contenido) y enlaces con texto en vez de URLs largas;
+  enlaces en color (hyperref `colorlinks`); enlace del repositorio corto. Informe: 33 páginas, compila sin errores.
+- **Marcas M1–M4 en las fotos (petición del usuario):** `docs/report/label_photos.py` etiqueta las marcas (y la barrera en
+  la vista general) en las tres fotos del testbed → `img/testbed_*_labeled.jpg`; posiciones comprobadas a ojo sobre cada
+  foto. La Figura 1 usa las fotos etiquetadas y su pie explica qué pasa en cada marca.
