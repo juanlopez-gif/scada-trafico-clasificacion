@@ -62,8 +62,11 @@ robot arm picks it with an Arduino-controlled vacuum pump and drops it in the bi
 the PC coordinates all devices, stores every event in an SQLite historian, calculates KPIs (OEE, sorting accuracy, cycle
 time, waiting time at the gate) after every cycle, and shows the live state of the cell in a web HMI. From the HMI the
 operator starts and ends cycles, declares the real color of each part (ground truth for the accuracy KPI) and runs simple
-maintenance actions. The system covers ISA-95 levels 0 to 2 and the full Industry 4.0 data journey. In the tests on the real
-line every cycle sorted the part into the right bin, with a cycle time of about 55 s and an OEE of 90\,\%.
+maintenance actions. The system covers ISA-95 levels 0 to 2 and the full Industry 4.0 data journey. In a 25-minute run of
+24 cycles on the real line, the camera read all 22 parts with their real color and the arm placed every one of them in the
+right bin, the two cycles without a part were detected as empty, and a cycle with a part took 54.2 $\pm$ 0.3\,s. The OEE of
+that run was 77.5\,\%, lowered on purpose by three test cycles (no part, wrong color declared); without them quality was
+100\,\%.
 \end{abstract}
 
 \tableofcontents
@@ -481,7 +484,8 @@ pushed to the page. & It only listens on the PC (security); remote or mobile acc
 \end{tabularx}
 \end{table}
 
-The measured round-trip time of each link is in Table~\ref{tab:measurements} (Section~\ref{sec:results}).
+The measured round-trip time of each link is in Table~\ref{tab:measurements} (Appendix~\ref{app:tables}) and is
+discussed in Section~\ref{sec:results}.
 
 \subsection{Data collection and context}
 
@@ -546,7 +550,7 @@ Robot joints & Polled every 0.25\,s by the arm server during a move & One line p
 \end{table}
 
 \textbf{Storage frequency.} Every event is written to SQLite as soon as it arrives (one commit per event; a cycle produces
-about 130 events, so the load is low). The cycle record and the KPIs are written at the end of each cycle, and the system
+about 85 events, so the load is low). The cycle record and the KPIs are written at the end of each cycle, and the system
 measurements at the start and end of each session.
 
 \textbf{Filtering.} The system stores changes, not continuous samples: an IR sensor produces one event when it changes,
@@ -588,7 +592,7 @@ The historian is one SQLite file, \path{data/scada.db}. SQLite was chosen becaus
   \item many tools open it (DB Browser for SQLite, Python, Excel through ODBC, Power BI).
 \end{itemize}
 The database runs in WAL (write-ahead log) mode, so reports can read it while the orchestrator writes. For this volume (about
-130 events per cycle, 80\,kB for the first sessions) SQLite is more than enough. A plant with many lines and many clients
+85 events per cycle; 412\,kB after 26 cycles) SQLite is more than enough. A plant with many lines and many clients
 would use a time-series historian (for example InfluxDB or TimescaleDB) or a SQL server.
 
 \subsection{Schema}
@@ -675,7 +679,7 @@ it to \texttt{cycles}, recalculates the KPIs of the session and writes them to \
 \subsection{Example data from the real line}
 
 Table~\ref{tab:events-example} shows part of the events of cycle 1 of session 2: the outbound trip of the Alvik, the gate and
-the camera. The full cycle has about 130 rows.
+the camera. The full cycle has 84 rows.
 
 \begin{table}[H]
 \centering\scriptsize
@@ -1007,7 +1011,7 @@ false opening.
 
 \begin{itemize}
   \item \textbf{AGV repeatability.} The Alvik confirms most marks within $\pm$0.2\,cm of the same distance every time
-        (M4 at 42.5\,cm, M1 at 48.9\,cm, Table~\ref{tab:marks}). The M2 stop varies more (23.6 $\pm$ 2.1\,cm) because it
+        (M4 at 42.5\,cm, M1 at 48.9\,cm, Table~\ref{tab:marks} in Appendix~\ref{app:tables}). The M2 stop varies more (23.6 $\pm$ 2.1\,cm) because it
         depends on where the operator places the Alvik at M1. The hue of the blue marks is often exactly 240° with very
         low brightness, which suggests the color values are quantized when the light is weak.
   \item \textbf{Loop rates.} The line Arduino runs its main loop at about 67\,kHz (slowest pass 23\,$\mu$s), so the IR
