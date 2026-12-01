@@ -1,35 +1,35 @@
-# Cámara de la estación M4
+# Camera at the M4 station
 
-Cámara USB conectada al PC (en este PC es la **1**; la 0 es la webcam del portátil). Mira la estación M4 y decide si la pieza
-encima del Alvik es **roja** (contenedor azul) o **verde** (contenedor amarillo). Necesita OpenCV y numpy (ya instalados).
+A USB camera (NexiGo HFR) connected to the PC looks at the M4 station and decides whether the part on top of the Alvik
+is **red** (blue bin) or **green** (yellow bin). On this PC the camera is index **1** (index 0 is the laptop webcam).
+It needs OpenCV and NumPy.
 
-## 1. Definir la ROI (cada vez que se mueva la cámara)
+## 1. Draw the ROI (every time the camera moves)
 
-Con el Alvik parado en M4 y una pieza encima:
+With the Alvik stopped at M4 and a part on top of it:
 
 ```powershell
 python camara/roi_tool.py
 ```
 
-- Clic izquierdo: 4 puntos alrededor de la pieza (polígono). Clic derecho o `u`: borrar el último. `r`: borrar todos.
-- En pantalla se ve la detección en directo (`color: red/green/none` y el % de la ROI de cada color). `d` la activa/desactiva.
-- `s` guarda en `camara/camara.json` (y una foto de referencia en `camara/capturas/`). `q` sale.
-- Que la ROI no incluya la madera de la mesa ni los contenedores.
+- Left click: 4 points around the part (polygon). Right click or `u`: remove the last point. `r`: remove all.
+- The live detection is shown on screen (`color: red/green/none` and the % of the ROI with each color). `d` turns it on/off.
+- `s` saves the ROI to `camara/camara.json` (and a reference image in `camara/capturas/`). `q` quits.
+- Keep the table wood and the bins out of the ROI.
 
-## 2. Usarla en el recorrido
+## 2. Use it in the cycle
 
 ```powershell
 python orquestador/recorrido.py --pick --camara
 ```
 
-Al llegar el Alvik a M4, la cámara mira la ROI hasta que 5 fotogramas seguidos dan el mismo color (máximo 8 s) y solo
-entonces se manda el pick con ese color. Si no ve ni rojo ni verde, avisa ("no part"), no hace pick, los tres LEDs parpadean hasta el siguiente ciclo o el fin y el Alvik vuelve a M1; la
-última imagen queda en `camara/capturas/`. Si el operador declaró el color al iniciar (HMI), se compara con el de la
-cámara para el KPI de exactitud. Sin `--pick`, solo detecta y hace la pausa en M4.
+When the Alvik arrives at M4, the camera reads the ROI until 5 frames in a row give the same color (at most 8 s), and
+only then the pick is ordered with that color. If it sees neither red nor green, the HMI shows a "no part" alarm, there
+is no pick, the three LEDs blink until the next cycle and the Alvik returns to M1. If the operator declared the color at
+the start, it is compared with the camera for the accuracy KPI. The image of every decision is saved in
+`camara/capturas/` (not in the repository).
 
-## Ajustes (`camara/camara.json`)
+## Settings (`camara/camara.json`)
 
-`camera_index`, `roi`, rangos HSV de cada color (`colors`), `min_fraction` (fracción mínima de la ROI, 0.06), `frames` (5) y
-`timeout_s` (8). La imagen de cada detección queda en `camara/capturas/` (ignorada por git).
-
-Con `--camara`, la HMI (http://localhost:8080) muestra la imagen en directo con la ROI y el color leído en cada fotograma.
+`camera_index`, `roi`, HSV ranges of each color (`colors`), `min_fraction` (minimum fraction of the ROI, 0.06), `frames`
+(5) and `timeout_s` (8). With `--camara`, the HMI shows the live image with the ROI and the color read on each frame.

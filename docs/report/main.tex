@@ -887,8 +887,8 @@ The HMI (Figure~\ref{fig:hmi}) has these areas:
 The system was built and tested step by step on the real testbed on 29 and 30 November 2026. Table~\ref{tab:campaign}
 summarizes the tests done before the historian existed. The rest of this section uses the data stored in the historian:
 session 2 (two cycles) and session 5, the long run of 24 cycles in 25 minutes with the camera, the pick and place, the
-gate, the HMI and the historian all active. Every figure is generated from \path{data/scada.db} by
-\path{docs/report/make_figures.py}, and the full tables are in Appendix~\ref{app:tables}.
+gate, the HMI and the historian all active. Every figure is generated directly from the data in \path{data/scada.db},
+and the full tables are in Appendix~\ref{app:tables}.
 
 \begin{table}[H]
 \centering
@@ -1097,7 +1097,8 @@ File & Content \\
 \path{orquestador/hmi_server.py}, \path{hmi/linea.html} & HMI server and web page \\
 \path{camara/vision.py}, \path{camara/roi_tool.py} & Camera, ROI and color detection \\
 \path{robot/arm_server.py}, \path{robot/poses.json} & Arm server on the Raspberry Pi and taught poses \\
-\path{docs/BITACORA.md} & Full log of every change and test (Spanish) \\
+\path{orquestador/sim/} & Device simulator to test the software without hardware \\
+\path{docs/robot_setup.md} & Network, SSH access and pose teaching for the arm \\
 \bottomrule
 \end{tabularx}
 \end{table}

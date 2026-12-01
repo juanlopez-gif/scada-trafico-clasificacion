@@ -1,82 +1,93 @@
-# SCADA de tráfico y clasificación
+# SCADA for an AGV traffic and part-sorting cell
 
-Proyecto académico (máster). Un Arduino Alvik (AKX00066, Nano ESP32) transporta una pieza por una ruta con un cruce
-(semáforo LED + barrera con servo, sensores de entrada/salida). En la estación, una cámara detecta color y posición y un
-myCobot Pi 280 (6 GDL) hace pick-and-place al contenedor correcto. Un PC coordina, registra eventos y telemetría
-articular del brazo y calcula KPI (tasa de clasificación correcta, espera media en el cruce, tiempo medio de ciclo del
-brazo) que muestra en una HMI.
+Final project for **ISE 571: Industry 4.0** (Fall 2026) by Juan López Oliván. The full report is in
+[docs/report/main.pdf](docs/report/main.pdf).
 
-## Estado
+An Arduino Alvik AGV carries a red or green part along a taped track with four blue marks (M1 to M4). Between M2 and M3
+there is a gate with a servo barrier, two IR sensors and a traffic light, run by an Arduino UNO R4 WiFi. At M4 a USB
+camera reads the color of the part and a myCobot 280 Pi arm picks it with a suction cup and places it in the blue bin
+(red parts) or the yellow bin (green parts). A PC coordinates everything, stores every event in a SQLite historian,
+calculates the KPIs (OEE, accuracy, cycle times) and serves a web HMI.
 
-| Componente | Estado |
-|---|---|
-| myCobot Pi 280 | Conectado por Ethernet, lectura de telemetría y movimiento verificados (2026-11-22). Ver [docs/robot_setup.md](docs/robot_setup.md). |
-| Bomba de vacío | Sin conectar. |
-| Alvik / cruce / cámara / HMI | Pendiente. Campos de telemetría y sensores del cruce por confirmar con el equipo real. |
-
-## Estructura
+## Repository layout
 
 ```
-robot/
-  mycobot_comp.py      # compensación de posicionado de J4 (experimental, se ejecuta en la Pi: ~/scada/)
-  tests/               # scripts de prueba que se ejecutan en la Pi (barridos de J4)
-docs/
-  robot_setup.md       # red, acceso SSH, reloj, calibración y mediciones del brazo
-  BITACORA.md          # registro de cambios y decisiones
+orquestador/            PC software (Python 3.11)
+  recorrido.py          orchestrator: process logic, devices, HMI commands, measurements
+  historian.py          SQLite historian (data/scada.db)
+  kpi.py                OEE and other KPIs, calculated after every cycle
+  hmi_server.py         HTTP + Server-Sent Events server for the HMI (localhost:8080)
+  kpi_report.py         session reports and CSV export
+  results_latex.py      result tables of the report, generated from the historian
+  db_view.py            HTML view of the database (data/scada_view.html)
+  sim/                  device simulator to test the software without hardware
+hmi/linea.html          web HMI (also runs alone in simulation mode)
+camara/                 camera: ROI tool, color detection, settings (camara.json)
+arduino/                line controller firmware (gate, IR, traffic light, button, vacuum) and test consoles
+alvik/                  Alvik firmware (Wi-Fi TCP server, line following, marks) and its Python client
+robot/                  programs that run on the arm's Raspberry Pi, taught poses
+docs/                   report (LaTeX + PDF) and robot setup guide
 ```
 
-## Ejecutar un script en la Pi desde el PC
+Some file and folder names are in Spanish: *orquestador* = orchestrator, *recorrido* = route, *camara* = camera,
+*linea* = line, *sim_linea* = line simulator, *brazo* = arm.
 
-```powershell
-Get-Content robot\tests\j4_trace.py | ssh -i $env:USERPROFILE\.ssh\mycobot_ed25519 pi@fe80::dd9d:a398:6441:a5f8%7 "python3 -"
-```
+## Running the cell
 
-Cualquier script que mueva el brazo se lanza solo con el espacio de trabajo despejado y velocidad baja (≤ 20–30).
-
-## Prueba del recorrido (Alvik + barrera, sin pick and place)
+1. Flash the firmware (see [arduino/README.md](arduino/README.md)); for the Alvik, copy
+   `alvik/alvik_wifi_agv/arduino_secrets.h.example` to `arduino_secrets.h` and write the Wi-Fi name and password.
+2. Set up the arm (see [docs/robot_setup.md](docs/robot_setup.md)).
+3. Draw the camera ROI once (see [camara/README.md](camara/README.md)).
+4. Place the Alvik at M1 facing M2 and run:
 
 ```powershell
 python orquestador/recorrido.py --pick --camara
 ```
 
-Sin número fijo de vueltas: en M1 se elige desde la HMI (http://localhost:8080) iniciar un ciclo
-declarando el color real de la pieza, o terminar. También vale el botón físico (sin color declarado) y las teclas r / v / ENTER / q.
+5. Open http://localhost:8080. In the Operator panel, load a part on the Alvik and press **Start cycle · RED part** or
+   **Start cycle · GREEN part** (the declared color is the ground truth for the accuracy KPI). Finish with
+   **Finish & close** while the AGV is at M1.
 
-Necesita el Arduino de la línea por USB (`--com COM8`, firmware `arduino/line_controller`) y el Alvik en la WiFi (`--host alvik.local`,
-firmware `alvik/alvik_wifi_agv`). El Alvik empieza parado en M1 mirando a M2. Espera el pulsador "hay pieza" (o ENTER), va a M2,
-espera a que IR-A abra la barrera y avanza `--espera-ir` s (3) después de la detección; cruza M3 sin parar hasta M4, pausa
-`--pausa-m4` s, gira, para en M3 (IR-B, misma espera), cruza M2 sin parar hasta M1 y gira. Si algo falla manda STOP al Alvik.
-Registro en `orquestador/logs/recorrido_<fecha_hora>.csv` y resumen de tiempos al final.
+Main options: `--espera-ir 3` (seconds between the IR detection and the order to move), `--ciclo-ideal 55` (ideal
+cycle for the performance KPI), `--vueltas N` (stop after N cycles; 0 = no limit), `--sin-hmi`, `--sin-historian`.
+Run `python orquestador/recorrido.py -h` for the full list.
 
-## HMI (simulación y directo)
+If the camera sees no part at M4, the HMI shows an alarm, there is no pick, the Alvik returns to M1 and the three
+traffic-light LEDs blink until the next cycle starts.
 
-`hmi/linea.html` dibuja la línea animada (Alvik, marcas, barrera, semáforo, IR, brazo, vacío, contenedores), el estado de cada
-equipo, los KPI de la sesión y la lista de eventos.
+## HMI
 
-- **En directo:** `recorrido.py` arranca la HMI solo; abre http://localhost:8080 mientras corre. Recibe los eventos reales
-  (los mismos que el CSV del recorrido) y se pone al día si la abres a mitad. Opciones: `--hmi-puerto`, `--sin-hmi`.
-- **Simulación:** abre `hmi/linea.html` con doble clic (o la dirección anterior sin orquestador). Reproduce el ciclo con los
-  tiempos medidos el 2026-11-29 (`orquestador/logs/recorrido_20261129_022608.csv`): Iniciar, pausa, velocidad, pieza manual o
-  automática y colores.
-- Simulador de pruebas sin hardware: `orquestador/sim/` (ver su README).
+`hmi/linea.html` shows the line (Alvik, marks, gate, traffic light, IR sensors, arm, vacuum, bins), the live camera
+image, the OEE and its factors, the status of every device, the session KPIs and the event log.
 
-## Cámara (color de la pieza en M4)
+- **Live:** the orchestrator starts the HMI server; open http://localhost:8080 while it runs.
+- **Simulation:** open `hmi/linea.html` directly in a browser; it replays a cycle with the times measured on the real line.
 
-`camara/roi_tool.py` para marcar a mano la ROI (4 puntos, se guarda en `camara/camara.json`) y `--camara` en `recorrido.py`
-para que en M4 la cámara decida el color antes del pick. Detalles en `camara/README.md`.
+## Historian and KPIs
 
-## Historian (SQLite) y OEE
-
-Cada ejecución de `recorrido.py` guarda en `data/scada.db` (SQLite, ignorado por git) la sesión, **todos los eventos** con hora
-UTC, una fila por **ciclo** (tiempos, color declarado / detectado / recogido, resultado) y los **KPI** acumulados tras cada ciclo.
-El OEE (disponibilidad × rendimiento × calidad) se calcula en el PC (`orquestador/kpi.py`) y se ve en directo en la HMI.
+Every run of the orchestrator writes to `data/scada.db` (SQLite; not in the repository): the session, every event with
+its UTC time, one row per cycle, the Alvik telemetry at every mark, system measurements and the KPIs after every cycle.
 
 ```powershell
-python orquestador/kpi_report.py                 # sesiones con su OEE
-python orquestador/kpi_report.py --sesion 1      # ciclos y evolución de los KPI
-python orquestador/kpi_report.py --exportar      # CSV en data/export/ para la memoria
+python orquestador/kpi_report.py                 # sessions and their OEE
+python orquestador/kpi_report.py --sesion 5      # cycles and KPIs of one session
+python orquestador/kpi_report.py --marcas        # Alvik telemetry per mark
+python orquestador/kpi_report.py --exportar      # CSV files in data/export/
+python orquestador/db_view.py                    # browsable HTML view of the database
 ```
 
-Opciones del recorrido: `--ciclo-ideal 55` (s, para el rendimiento) y `--sin-historian`.
-`python orquestador/kpi_report.py --marcas` resume la telemetría del Alvik en cada marca (parada o cruce, ida o vuelta): color,
-sensores de línea, distancia, batería; media, desviación y rango.
+## Testing without hardware
+
+See [orquestador/sim/README.md](orquestador/sim/README.md).
+
+## Videos
+
+- [The cell running](https://drive.google.com/file/d/15ueLMwnd6iIgYSMZe9SHikjlfJV7-iUD/view) (4:27): phone camera and HMI,
+  synchronized, with subtitles.
+- [Tour of the historian](https://drive.google.com/file/d/1BzpWPqBiSf6EhrJqbR7AHrGANUSwp9N5/view) (1:34).
+
+## Note on the language of the code
+
+The documentation and the report are in English. Code comments, console messages and the event names stored in the
+historian are in Spanish (for example *LLEGA* = arrives, *AVANZA* = moves on, *GIRO* = turn, *VUELTA COMPLETA* = cycle
+complete, *ESPERA PIEZA* = waiting for a part, *CAMARA* = camera, *BRAZO* = arm, *OPERADOR* = operator).

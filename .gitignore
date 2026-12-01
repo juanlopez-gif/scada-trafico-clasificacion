@@ -6,13 +6,13 @@ venv/
 *.log
 .vscode/
 .idea/
-# claves y credenciales
+# keys and credentials
 *.pem
 *_ed25519
 *_ed25519.pub
 id_*
 
-# credenciales WiFi del Alvik
+# Wi-Fi credentials of the Alvik
 arduino_secrets.h
 alvik/logs/
 orquestador/logs/
@@ -24,3 +24,26 @@ docs/report/*.fls
 docs/report/*.fdb_latexmk
 docs/report/*.toc
 docs/report/*.out
+
+# internal material kept only on the local PC (not part of the delivered system)
+docs/BITACORA.md
+docs/plan_scada.md
+docs/img/
+docs/video/
+docs/report/make_figures.py
+docs/report/label_photos.py
+docs/report/make_wiring_en.py
+docs/report/img/camera_roi.jpg
+robot/tests/
+robot/taught/
+robot/pick_demo.py
+robot/pump.py
+robot/teach.py
+robot/teach.ps1
+alvik/alvik_line_stop/
+alvik/tools/
+arduino/vacuum_controller/
+arduino/tools/vacuum_test.ps1
+*.mp4
+*.mov
+docs/robot_setup_notes_es.md
