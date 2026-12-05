@@ -17,7 +17,8 @@ arduino_secrets.h
 alvik/logs/
 orquestador/logs/
 camara/capturas/
-data/
+data/*
+!data/scada.db
 docs/report/*.aux
 docs/report/*.log
 docs/report/*.fls

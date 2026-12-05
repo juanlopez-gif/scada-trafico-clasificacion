@@ -68,8 +68,12 @@ image, the OEE and its factors, the status of every device, the session KPIs and
 
 ## Historian and KPIs
 
-Every run of the orchestrator writes to `data/scada.db` (SQLite; not in the repository): the session, every event with
-its UTC time, one row per cycle, the Alvik telemetry at every mark, system measurements and the KPIs after every cycle.
+Every run of the orchestrator writes to `data/scada.db` (SQLite): the session, every event with its UTC time, one row
+per cycle, the Alvik telemetry at every mark, system measurements and the KPIs after every cycle.
+
+The repository includes the real database of the tests (`data/scada.db`, 5 sessions, 26 cycles, 2342 events), the source
+of every result and figure in the report. It can be opened with any SQLite tool (for example DB Browser for SQLite) or
+with the commands below.
 
 ```powershell
 python orquestador/kpi_report.py                 # sessions and their OEE

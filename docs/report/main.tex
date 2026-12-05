@@ -1159,7 +1159,8 @@ The subtitles are placed at the times of the real events, and the clock at the b
 
 These tables are generated automatically from \path{data/scada.db} by \path{orquestador/results_latex.py}. They contain
 every session and cycle stored in the historian, the duration of each step, the Alvik telemetry at each mark and the
-system measurements.
+system measurements. The database itself (\path{data/scada.db}, 412\,kB) is included in the repository, so every number
+and figure in this report can be checked against the raw data with any SQLite tool.
 
 \IfFileExists{results_auto.tex}{%
   \input{results_auto.tex}
