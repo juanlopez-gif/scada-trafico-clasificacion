@@ -189,7 +189,7 @@ Calculate a KPI & OEE, sorting accuracy and step times, after each cycle (Sectio
 Display status in an HMI and control the Arduino & Web HMI with operator and maintenance buttons (Section~\ref{sec:vis}) \\
 Data journey and ISA-95 levels 0--2 & Tables~\ref{tab:journey} and~\ref{tab:isa95}, Figure~\ref{fig:arch} \\
 Architecture diagram, BOM, SBOM & Figure~\ref{fig:arch}, Sections~\ref{sec:hw} and~\ref{sec:sw} \\
-Discussion of decisions and limitations & Sections~\ref{sec:decisions} and~\ref{sec:limits} \\
+Decisions, limitations, version 2 & Sections~\ref{sec:decisions} and~\ref{sec:limits} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -222,8 +222,8 @@ Section~\ref{sec:story} tells how one cycle works. Section~\ref{sec:arch} shows 
 and~\ref{sec:sw} list the hardware and software. Section~\ref{sec:decisions} explains the design decisions and answers the
 questions of the assignment, Section~\ref{sec:historian} describes the historian, Section~\ref{sec:kpi} the KPIs and
 Section~\ref{sec:vis} the HMI. Section~\ref{sec:results} presents the results measured on the real line,
-Section~\ref{sec:repro} explains how to reproduce the system, and Section~\ref{sec:limits} discusses limitations and
-improvements.
+Section~\ref{sec:repro} explains how to reproduce the system, and Section~\ref{sec:limits} discusses the limitations and
+what would be done with more time and resources.
 
 % ==================================================================
 \section{System story}
@@ -1069,29 +1069,69 @@ python orquestador/recorrido.py --pick --camara
 \end{enumerate}
 
 % ==================================================================
-\section{Limitations and version 2}
+\section{Limitations and future work}
 \label{sec:limits}
 
+The project had to fit the time of one course and the hardware available in the lab: one AGV, one robot arm, one Arduino
+for the line and one camera. This section first lists what is limited in the current system and then what would be done
+with more time and resources.
+
+\subsection{Limitations of the current system}
+
 \begin{itemize}
+  \item \textbf{Manual loading.} The operator loads every part at M1 and starts the cycle from the HMI. This is the whole
+        availability loss of the long session (11.5\,\%, 167\,s of 1461\,s).
+  \item \textbf{Fixed pick pose.} The arm always picks at the same taught pose on top of the Alvik. It works because the
+        Alvik stops at M4 within $\pm$0.2\,cm, but a part placed off-center reduces the margin (Section~\ref{sec:results}).
   \item \textbf{Gate position.} The SG90 gives no real angle, so "open" means the commanded angle reached 90°. With more
         hardware: a servo with position feedback or a limit switch on the barrier.
-  \item \textbf{Fixed pick position.} The part is always picked at the same pose on top of the Alvik. Version 2: use the
-        camera to find the part position and correct the pick.
-  \item \textbf{Ground truth by the operator.} Accuracy depends on the operator declaring the color. Version 2: a second
-        sensor (color sensor at the bins) to confirm where each part ended.
-  \item \textbf{No part-in-gripper sensor.} A dropped part is only seen by people. Version 2: a vacuum pressure sensor.
+  \item \textbf{Ground truth by the operator.} Accuracy depends on the operator declaring the color. A second sensor at the
+        bins (color sensor or camera) would confirm where each part ended.
+  \item \textbf{No part-in-gripper sensor.} A dropped part is only seen by people. A vacuum pressure sensor would detect
+        it.
   \item \textbf{One Arduino for gate and vacuum.} With more boards, the gate and the robot station would each have their own
         controller, closer to a real plant.
-  \item \textbf{Events lost during a disconnection.} The devices do not buffer data. Version 2: timestamped buffer on the
-        devices, or MQTT with persistent sessions.
-  \item \textbf{Short USB cable.} The UNO R4 cable is shorter than 1\,m, so the PC must sit next to the gate. Version 2: the
-        UNO R4 already has Wi-Fi; moving it to Wi-Fi or MQTT would free the PC position.
-  \item \textbf{HMI only on the PC.} Version 2: HMI on the network with login, a mobile view and a manager dashboard with
-        trends; OPC UA or MQTT to connect to other plant systems.
-  \item \textbf{Power.} The servo, the pump and the valve share one 4.8\,V battery pack without capacitors. Noise on the IR sensors was solved by
-        moving them to the Arduino 5\,V; a separate supply or capacitors would make it more robust.
+  \item \textbf{Events lost during a disconnection.} The devices do not buffer data. A timestamped buffer on the devices,
+        or MQTT with persistent sessions, would keep them.
+  \item \textbf{Short USB cable.} The UNO R4 cable is shorter than 1\,m, so the PC must sit next to the gate. The UNO R4
+        already has Wi-Fi; moving it to Wi-Fi or MQTT would free the PC position.
+  \item \textbf{Power.} The servo, the pump and the valve share one 4.8\,V battery pack without capacitors. Noise on the IR
+        sensors was solved by moving them to the Arduino 5\,V; a separate supply or capacitors would make it more robust.
   \item \textbf{Color sensor of the Alvik.} Hue values look quantized at low brightness, so blue detection uses wide
         thresholds.
+\end{itemize}
+
+\subsection{With more time and resources}
+
+\begin{itemize}
+  \item \textbf{Automatic loading (with a second robot).} A second arm, or a simple feeder, at M1 would load the part and
+        start the cycle by itself. The operator would only supervise, and the loading wait that now costs 11.5\,\% of
+        availability would disappear. With the measured cycle of 54.2\,s and no waiting, the cell would reach about
+        66 parts per hour instead of the 52 good parts per hour of session 5.
+  \item \textbf{Real traffic scheduling (with a second Alvik).} With two or more AGVs the gate becomes a shared resource,
+        as in a real plant: the PC would schedule which AGV crosses first, keep a safe distance between them on the
+        track and stop one before it reaches the other, so there are no collisions. Today the arm is idle while the AGV
+        drives: it is busy only about 25\,s of each 54\,s cycle. A second AGV arriving at M4 while the first one drives
+        back would roughly double the output, up to the limit of the arm (one pick and place every 24.8\,s, about
+        145 parts per hour). The historian and the KPIs would then be kept per AGV (utilization, waiting time at the
+        gate, parts carried).
+  \item \textbf{Dynamic pick guided by the camera.} The pick pose is now taught by hand and fixed. With more time, the
+        camera would find the position and orientation of the part on the Alvik, a hand--eye calibration would turn that
+        into arm coordinates, and the arm would compute its own pick pose. Parts could then be placed anywhere on the AGV
+        and in any orientation.
+  \item \textbf{Battery-aware dispatching.} The Alvik battery is already stored at every stop. A charging station and a rule
+        such as "go to charge below 30\,\%" would let the cell run for hours without the operator.
+  \item \textbf{Maintenance alarms from the stored data.} The historian already has the gate opening time, the distance at
+        which each mark is confirmed, the joint errors of the arm and the IR glitch counters. Trends on these values would
+        warn before a failure, for example a gate that becomes slower or a mark that the Alvik confirms later every day.
+  \item \textbf{Part identity and traceability (ISA-95 level 3).} A QR code or RFID tag on each part would let the system
+        follow every part from loading to bin, and connect the cell to an MES that sends production orders (how many red
+        and green parts) and receives the results.
+  \item \textbf{Industrial communication and remote HMI.} MQTT or OPC UA between the devices and the PC, and the HMI on
+        the network with login, a mobile view for the operator and a manager dashboard with trends between sessions.
+  \item \textbf{Simulation before buying hardware.} The HMI already replays the cycle with the measured times. Extending
+        this simulation to several AGVs would show how many AGVs the arm can serve before the gate or the arm becomes the
+        bottleneck, before buying them.
 \end{itemize}
 
 % ==================================================================
