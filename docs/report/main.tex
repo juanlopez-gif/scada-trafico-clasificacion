@@ -69,6 +69,18 @@ that run was 77.5\,\%, lowered on purpose by three test cycles (no part, wrong c
 100\,\%.
 \end{abstract}
 
+\keyresult{\textbf{Project links.}
+\begin{itemize}\setlength{\itemsep}{1pt}
+  \item Video of the cell running (4:27):
+        \href{https://drive.google.com/file/d/15ueLMwnd6iIgYSMZe9SHikjlfJV7-iUD/view}{\textbf{watch on Google Drive}}
+  \item Video tour of the historian database (1:34):
+        \href{https://drive.google.com/file/d/1BzpWPqBiSf6EhrJqbR7AHrGANUSwp9N5/view}{\textbf{watch on Google Drive}}
+  \item HMI in simulation mode, in any web browser:
+        \href{https://juanlopez-gif.github.io/scada-trafico-clasificacion/hmi/linea.html}{\textbf{open the HMI}}
+  \item Source code (Arduino sketches, PC software, HMI):
+        \href{https://github.com/juanlopez-gif/scada-trafico-clasificacion}{\textbf{GitHub repository}}
+\end{itemize}}
+
 \tableofcontents
 \newpage
 
@@ -340,11 +352,11 @@ Item & Qty & Role in the cell & Model / part number \\
 Item & Qty & Role in the cell & Model / part number \\
 \midrule
 \endhead
-\multicolumn{4}{@{}l}{\textit{Controllers (ISA-95 level 1)}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Controllers (ISA-95 level 1)}}\\*
 Arduino UNO R4 WiFi & 1 & Line controller: gate, IR sensors, traffic light, part button and vacuum; USB to the PC & ABX00087 \\
 Arduino Alvik & 1 & AGV: Nano ESP32, motor/sensor board, line and color sensors, ToF, IMU, battery; Wi-Fi to the PC & AKX00066 \\
 Elephant Robotics myCobot 280 Pi & 1 & 6-axis robot arm with a Raspberry Pi 4 controller; Ethernet/SSH to the PC & myCobot 280 Pi \\
-\multicolumn{4}{@{}l}{\textit{Robot station (vacuum gripper)}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Robot station (vacuum gripper)}}\\*
 Suction cup end effector & 1 & Holds the part on the arm flange & Supplied with the arm \\
 Vacuum pump & 1 & Creates the vacuum (pin D9 through a MOSFET) & Mini pump JQB2438274, 4.5\,V DC (TCS Electrical Motor Co.) \\
 Solenoid air valve & 1 & Opens the line to air to release the part (pin D10) & FA0520CD, 4.5\,V DC (\path{www.dgzqkj.cn}) \\
@@ -352,23 +364,23 @@ N-channel MOSFET & 2 & Low-side switch of the pump and of the valve (logic level
 Flyback diode & 2 & Across the pump and the valve; absorbs the voltage spike when the MOSFET turns off & 1N4001 \\
 Resistor 1\,k$\Omega$ & 2 & Gate series resistor; limits the current of the Arduino pin & -- \\
 Resistor 10\,k$\Omega$ & 2 & Gate pull-down; keeps the pump and valve off while the Arduino resets & -- \\
-\multicolumn{4}{@{}l}{\textit{Gate and traffic light}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Gate and traffic light}}\\*
 Micro servo SG90 & 1 & Gate barrier, 0° closed / 90° open (pin D3) & SG90 \\
 IR proximity sensor & 2 & IR-A (M2 side, pin D4) and IR-B (M3 side, pin D5), NPN output & E18-D80NK \\
 LED red / yellow / green & 3 & Traffic light (pins D6 / D7 / D8) & 5\,mm LEDs \\
 Resistor 220\,$\Omega$ & 3 & LED current limit & -- \\
 Push button (4 pins) & 1 & "Part loaded" button at M1 (pin D2, internal pull-up) & Tactile switch \\
-\multicolumn{4}{@{}l}{\textit{Power}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Power}}\\*
 Battery pack & 1 & 4 $\times$ 1.2\,V NiMH AA = 4.8\,V for the servo, pump and valve (common GND with the Arduino) & 4-cell AA holder \\
-\multicolumn{4}{@{}l}{\textit{Vision}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Vision}}\\*
 USB camera & 1 & Reads the color of the part at M4 (OpenCV index 1) & NexiGo HFR, 1080p, 60\,fps \\
 Camera tripod & 1 & Holds the camera above the M4 station & -- \\
-\multicolumn{4}{@{}l}{\textit{Track and parts}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{Track and parts}}\\*
 Black tape on white paper & -- & Track followed by the Alvik & -- \\
 Blue marks & 4+ & Stop and pass marks M1--M4 & -- \\
 Blue bin and yellow bin & 2 & Red parts go to the blue bin, green parts to the yellow bin & Lab material \\
 Parts & 4 & Red and green squares to sort (2 + 2) & 3.8 $\times$ 3.8 $\times$ 1\,cm \\
-\multicolumn{4}{@{}l}{\textit{IT equipment (ISA-95 level 2)}}\\
+\rowcolor{teal!8}\multicolumn{4}{@{}l}{\textbf{IT equipment (ISA-95 level 2)}}\\*
 PC (Windows 11) & 1 & Orchestrator, historian, KPI, HMI & Acer Aspire A515-45 \\
 Wi-Fi network (2.4\,GHz) & 1 & Alvik to PC (network \texttt{ISECapstone}) & Lab router \\
 Ethernet cable & 1 & PC to the arm's Raspberry Pi & -- \\
@@ -410,7 +422,7 @@ Component & Version & Use \\
 Component & Version & Use \\
 \midrule
 \endhead
-\multicolumn{3}{@{}l}{\textit{Arduino firmware}}\\
+\rowcolor{teal!8}\multicolumn{3}{@{}l}{\textbf{Arduino firmware}}\\*
 Arduino CLI & 1.6.0 & Compile and upload the sketches \\
 Arduino UNO R4 core (\texttt{arduino:renesas\_uno}) & 1.5.3 & Board support for the UNO R4 WiFi \\
 Servo library & 1.3.0 & Gate servo on the UNO R4 \\
@@ -420,7 +432,7 @@ Arduino ESP32 core (\texttt{arduino:esp32}) & 2.0.18-arduino.5 & Board support f
 Arduino\_Alvik library & 1.1.1 & Alvik sensors, motors and LEDs \\
 WiFi, ESPmDNS (ESP32 core) & core & Wi-Fi TCP server on port 5000, \texttt{alvik.local} name \\
 \path{alvik_wifi_agv.ino} & project & Line following, mark detection, pass-through marks, safety stops, telemetry \\
-\multicolumn{3}{@{}l}{\textit{PC (Windows 11 Home)}}\\
+\rowcolor{teal!8}\multicolumn{3}{@{}l}{\textbf{PC (Windows 11 Home)}}\\*
 Python & 3.11.8 & Orchestrator, historian, KPI, HMI server, vision, reports \\
 Python standard library & 3.11 & \texttt{sqlite3} (SQLite 3.43.1), \texttt{socket}, \texttt{http.server}, \texttt{ctypes} (serial
 port through the Windows API), \texttt{subprocess}, \texttt{threading}, \texttt{csv}, \texttt{json} \\
@@ -430,7 +442,7 @@ OpenSSH client (Windows) & system & SSH session to the robot arm \\
 Windows PowerShell & 5.1 & Test consoles (\path{line_console.ps1}, \path{pick_pc.ps1}) \\
 MiKTeX (pdfTeX, latexmk) & 25.12 & This report \\
 Web browser & any modern & HMI (HTML, SVG, JavaScript, Server-Sent Events; no external libraries) \\
-\multicolumn{3}{@{}l}{\textit{Robot arm (Raspberry Pi inside the myCobot)}}\\
+\rowcolor{teal!8}\multicolumn{3}{@{}l}{\textbf{Robot arm (Raspberry Pi inside the myCobot)}}\\*
 Raspbian GNU/Linux & 10 (buster) & Operating system of the arm controller \\
 Python & 3.7.3 & Arm server \\
 pymycobot & 2.5.3 & Serial protocol to the arm (\texttt{/dev/ttyAMA0}, 1\,Mbaud) \\
@@ -683,31 +695,32 @@ the camera. The full cycle has 84 rows.
 
 \begin{table}[H]
 \centering\scriptsize
-\caption{Extract of the \texttt{events} table (session 2, cycle 1, 30 November 2026, UTC).}
+\caption{Extract of the \texttt{events} table (session 2, cycle 1, 30 November 2026, UTC). Names are stored in Spanish;
+the English translation is in grey.}
 \label{tab:events-example}
-\begin{tabular}{@{}llll@{}}
+\begin{tabularx}{\linewidth}{@{}lL{2.2cm}L{3.9cm}X@{}}
 \toprule
 Time & Source & Event & Detail / duration \\
 \midrule
-01:19:30.338 & ALVIK & AVANZA & M1 -> M2: FOLLOW \\
+01:19:30.338 & ALVIK & AVANZA \textcolor{gray}{(moves on)} & M1 -> M2: FOLLOW \\
 01:19:37.191 & ARDUINO & IR A 1 & \\
 01:19:37.193 & ARDUINO & BARRIER OPENING by=A & \\
-01:19:38.198 & ALVIK & LLEGA & M2 (7.86 s) \\
-01:19:38.220 & ALVIK & MARCA & \{"mark": "M2", "kind": "parada", "dir": "ida", ... \} \\
+01:19:38.198 & ALVIK & LLEGA \textcolor{gray}{(arrives)} & M2 (7.86 s) \\
+01:19:38.220 & ALVIK & MARCA \textcolor{gray}{(mark)} & \{"mark": "M2", "kind": "parada", "dir": "ida", ... \} \textcolor{gray}{(stop, outbound)} \\
 01:19:38.366 & ARDUINO & BARRIER OPEN angle=90 & \\
-01:19:40.235 & PC & ORDEN AVANZAR & 3.0 s after IR-A (3.04 s) \\
+01:19:40.235 & PC & ORDEN AVANZAR \textcolor{gray}{(order to move)} & 3.0 s after IR-A (3.04 s) \\
 01:19:45.269 & ARDUINO & IR B 1 & \\
 01:19:46.302 & ARDUINO & BARRIER CLOSING by=B & \\
 01:19:47.478 & ARDUINO & BARRIER CLOSED angle=0 & \\
-01:19:51.295 & ALVIK & LLEGA & M4 (11.06 s) \\
-01:19:51.321 & CAMARA & DETECTANDO & ROI of 4 points, max 8 s, 5 equal frames \\
-01:19:51.685 & CAMARA & COLOR & green (67\,\% of the ROI) (0.35 s) \\
-01:19:51.687 & PC & CLASIFICACION & OK (green) \\
-01:19:58.287 & BRAZO & STEP pick & angles=[-7.2, -56.95, -42.01, 16.34, ...] \\
+01:19:51.295 & ALVIK & LLEGA \textcolor{gray}{(arrives)} & M4 (11.06 s) \\
+01:19:51.321 & CAMARA \textcolor{gray}{(camera)} & DETECTANDO \textcolor{gray}{(detecting)} & ROI of 4 points, max 8 s, 5 equal frames \\
+01:19:51.685 & CAMARA \textcolor{gray}{(camera)} & COLOR & green (67\,\% of the ROI) (0.35 s) \\
+01:19:51.687 & PC & CLASIFICACION \textcolor{gray}{(classification)} & OK (green) \\
+01:19:58.287 & BRAZO \textcolor{gray}{(arm)} & STEP pick & angles=[-7.2, -56.95, -42.01, 16.34, ...] \\
 01:19:58.341 & ARDUINO & PICK & \\
-01:20:02.710 & PC & BRAZO FUERA & arm clear of the AGV (11.02 s) \\
+01:20:02.710 & PC & BRAZO FUERA \textcolor{gray}{(arm clear)} & part lifted, the AGV may leave (11.02 s) \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 The \texttt{cycles} row of the same cycle summarizes it in one line: result OK, declared green, camera green, bin green,
@@ -1139,6 +1152,7 @@ by frame, and in the screen recording the green light of the HMI traffic light; 
 \texttt{BARRIER} and \texttt{LIGHT} events stored in the \texttt{events} table (26 transitions, residual $\pm$0.04\,s).
 The subtitles are placed at the times of the real events, and the clock at the bottom right is the time of the line.
 
+\clearpage
 \appendix
 \section{Result tables from the historian}
 \label{app:tables}
